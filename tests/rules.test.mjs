@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {roll,resistance,attribute,rating,progress,normalize,stressChange,upkeep} from '../rules.mjs';
+const seq=(...d)=>()=>((d.shift()??1)-0.5)/6;
+test('zero dice takes lower and cannot crit',()=>{assert.equal(roll(0,seq(6,2)).result,2);assert.equal(roll(0,seq(6,6)).critical,false)});
+test('highest die and critical',()=>{assert.equal(roll(3,seq(1,4,2)).outcome,'4–5');assert.equal(roll(2,seq(6,2)).outcome,'6');assert.equal(roll(3,seq(6,6,1)).critical,true)});
+test('resistance cost and critical recovery',()=>{assert.equal(resistance(2,seq(2,4)).stress,2);assert.equal(resistance(2,seq(6,6)).stress,-1)});
+test('attributes count nonzero actions, not dots',()=>{let s={actions:{Scrap:2,Skulk:1,Doctor:1}};assert.equal(attribute(s,'Prowess'),2);assert.equal(attribute(s,'Insight'),1);assert.equal(attribute(s,'Resolve'),0)});
+test('effect and validation',()=>{assert.equal(progress('Great'),3);assert.equal(progress('Limited'),1);assert.throws(()=>normalize({cred:5}));assert.throws(()=>roll(-1));assert.throws(()=>stressChange({stress:8},1));assert.equal(stressChange({stress:0},-1).stress,0)});
+test('starting upkeep',()=>assert.equal(upkeep({engines:2,hull:1,comms:1,weapons:1}),1));
