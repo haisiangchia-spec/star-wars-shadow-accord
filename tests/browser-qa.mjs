@@ -25,14 +25,23 @@ const gmStart=html.indexOf('async function gm(){');
 const sceneStart=html.indexOf('async function display(){',gmStart);
 const sceneEnd=html.indexOf('await episodeStoryGuide(draft,ep,sceneIndex,go);',sceneStart);
 assert(gmStart>=0&&sceneStart>gmStart&&sceneEnd>sceneStart,'Scene harness anchors changed');
-const scene=html.slice(sceneStart,sceneEnd)+'scenes.replaceChildren(draft)}';
+const scene=html.slice(sceneStart,sceneEnd)+'await episodeStoryGuide(draft,ep,sceneIndex,go);scenes.replaceChildren(draft)}';
 const startup='const inviteToken=new URLSearchParams(location.hash.slice(1)).get(\'invite\');if(inviteToken)invitationRegistration(inviteToken);else login();';
 assert(html.includes(startup),'Startup anchor changed');
 const fixture=`
+const records=new Map(),shared=new Map();
+get=async(t,id)=>(t==='reveals'?shared:records).get(id);
+put=async(t,id,body)=>(t==='reveals'?shared:records).set(id,structuredClone(body));
+removeReveal=async id=>shared.delete(id);
+window.qaRecords=()=>({private:Object.fromEntries(records),shared:Object.fromEntries(shared)});
 db={from(t){return {select(){return this},eq(){return Promise.resolve({data:[{campaign_id:'fixture-campaign',role:'gm'}]})},in(){return Promise.resolve({data:[{id:'fixture-campaign',title:'The Last Directive'}]})}}}};
 user={id:'fixture-gm'};
 gm=async function(){
-pack={episodes:[{id:'E01',title:"Dead Man's Cargo",scenes:[{title:'Adelphi briefing'},{title:'Karthos arrival'}]}]};
+pack={episodes:[{id:'E01',title:"Dead Man's Cargo",gm:'SECRET GM overview',scenes:[
+{id:'E01-S01',title:'Adelphi briefing',player:'Recover authenticated records.',gm:'SECRET GM briefing'},
+{id:'E01-S02',title:'Karthos arrival',player:'Someone lives here.',gm:'Establish access.'},
+{id:'E01-S03',title:'Communications tower',player:'Orders bear Halvek authorization.',gm:'SECRET external operator',clocks:[{id:'E01-C01',size:6,title:'Garrison alerted',trigger:'Security detects intrusion',completion:'Mobilize defenders'},{id:'E01-C02',size:4,title:'Recover encrypted archive',trigger:'Protected download',completion:'Unlock C001'},{id:'E01-C03',size:4,title:'Remote archive purge',trigger:'External operator detects intrusion',completion:'SECRET erase records'}],consequences:[{clock:'E01-C02',delta:2,label:'Standard download progress +2'}]}
+]}]};
 const guide=S('Episode guide'),sel=dropdown(guide,'Episode',['E01']),scenes=E('div');guide.append(scenes);
 let sceneIndex=0,renderVersion=0;
 ${scene}
@@ -49,6 +58,7 @@ try{
    const base=live||'https://qa.invalid/cloud.html';
    const errors=[];
    page.on('pageerror',e=>errors.push(e.message));
+   page.on('dialog',d=>d.accept());
    await page.route('**/*',async route=>{
      const u=new URL(route.request().url());
      if(u.href===base){return route.fulfill({contentType:'text/html',body:html})}
@@ -84,6 +94,53 @@ try{
    assert.deepEqual(errors,[]);
    await page.locator('.scene-nav>button').last().click();
    assert.equal(await page.locator('.scene-nav select').inputValue(),'1');
+   if(width===375){
+     await page.locator('.scene-nav select').selectOption('0');
+     await page.getByRole('button',{name:'Release / edit scene text',exact:true}).click();
+     let dialog=page.locator('dialog.execution-dialog');
+     await dialog.locator('textarea').fill('Briefing approved for players.');
+     await dialog.getByRole('button',{name:'Release to all players',exact:true}).click();
+     await dialog.waitFor({state:'detached'});
+     assert.equal((await page.evaluate(()=>window.qaRecords())).shared['E01-S01'].text,'Briefing approved for players.');
+     await page.getByRole('button',{name:'Recovery contract',exact:true}).click();
+     dialog=page.locator('dialog.execution-dialog');
+     await dialog.getByRole('checkbox').check();
+     await dialog.locator('select').selectOption('in progress');
+     await dialog.getByRole('button',{name:'Save task status'}).click();
+     await dialog.waitFor({state:'detached'});
+     assert.equal((await page.evaluate(()=>window.qaRecords())).shared['task:E01-S01:contract'].status,'in progress');
+     await page.getByRole('button',{name:'Read full adventure module',exact:true}).click();
+     const module=page.locator('dialog.module-dialog');
+     const chapter=module.locator('.module-chapter').first();
+     await chapter.getByRole('button',{name:'Release / edit scene text',exact:true}).click();
+     dialog=page.locator('dialog.execution-dialog');
+     assert.equal(await dialog.locator('textarea').inputValue(),'Briefing approved for players.');
+     await dialog.getByRole('button',{name:'Withdraw from player view'}).click();
+     // Confirm handled via page dialog listener.
+     await dialog.waitFor({state:'detached'});
+     assert(!('E01-S01' in (await page.evaluate(()=>window.qaRecords())).shared));
+     const tower=module.locator('.module-chapter').nth(2);
+     await tower.getByRole('button',{name:'Recover encrypted archive (4)',exact:true}).click();
+     dialog=page.locator('dialog.execution-dialog');
+     await dialog.getByRole('button',{name:'+2',exact:true}).click();
+     await dialog.getByRole('checkbox').check();
+     await dialog.getByRole('button',{name:'Save clock',exact:true}).click();
+     await dialog.waitFor({state:'detached'});
+     assert.equal((await page.evaluate(()=>window.qaRecords())).shared['clock:E01-C02'].text,'2/4');
+     await module.getByRole('button',{name:'Close module'}).click();
+     await page.locator('.scene-nav select').selectOption('2');
+     await page.getByRole('button',{name:'Recover encrypted archive (4)',exact:true}).click();
+     dialog=page.locator('dialog.execution-dialog');
+     await dialog.getByRole('button',{name:'+2',exact:true}).click();
+     await dialog.getByRole('button',{name:'Save clock',exact:true}).click();
+     await dialog.waitFor({state:'detached'});
+     const state=await page.evaluate(()=>window.qaRecords());
+     assert.equal(state.shared['clock:E01-C02'].text,'4/4');
+     assert(!JSON.stringify(state.shared).includes('SECRET'));
+     await page.screenshot({path:'qa-results/'+prefix+'-execution.png',fullPage:true});
+     assert.deepEqual(errors,[]);
+     console.log('GM execution QA passed: narrative, task, shared clock, cross-guide state and private text isolation');
+   }
    results.push({width,...m});
    await page.close();
  }
