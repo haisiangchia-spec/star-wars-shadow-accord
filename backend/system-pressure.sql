@@ -9,7 +9,7 @@ declare s public.system_pressure%rowtype; r jsonb; h integer; w integer; t integ
 begin
 if not exists(select 1 from public.memberships where campaign_id=p_campaign and user_id=auth.uid() and role='gm') then raise exception 'GM required'; end if;
 if length(trim(p_system)) not between 1 and 100 or p_amount is null then raise exception 'Invalid system or amount'; end if;
-perform 1 from public.campaigns where id=p_campaign for share;
+perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_campaign::text||':pressure:'||p_id::text,0));
 insert into public.system_pressure(campaign_id,system) values(p_campaign,trim(p_system)) on conflict do nothing;
 select * into s from public.system_pressure where campaign_id=p_campaign and system=trim(p_system) for update;
 select body into r from public.gm_records where campaign_id=p_campaign and id='pressure:'||p_id::text;
