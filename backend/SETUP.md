@@ -1,0 +1,28 @@
+# Live campaign setup (v0.3 preview)
+
+1. Create a Supabase project. Run backend/schema.sql in SQL Editor once on a new project. If already installed, do not rerun.
+2. In Authentication, disable public signup and manually create four email/password users (GM + three players). Keep passwords private. Copy their user UUIDs from the dashboard.
+3. Run the following in SQL Editor, replacing placeholders with actual UUIDs. The example campaign UUID is only an identifier, not a password.
+
+```sql
+insert into public.campaigns(id,title) values ('d7aa256d-fac3-49fb-b64f-f7c3d81f8c11','The Last Directive');
+insert into public.memberships(campaign_id,user_id,role) values
+('d7aa256d-fac3-49fb-b64f-f7c3d81f8c11','GM_UUID','gm'),
+('d7aa256d-fac3-49fb-b64f-f7c3d81f8c11','PLAYER_1_UUID','player'),
+('d7aa256d-fac3-49fb-b64f-f7c3d81f8c11','PLAYER_2_UUID','player'),
+('d7aa256d-fac3-49fb-b64f-f7c3d81f8c11','PLAYER_3_UUID','player');
+```
+
+4. Enable GitHub Pages (main / root). Open cloud.html. Enter project URL and **publishable** (or legacy anon) key, then email/password. Never use secret/service-role keys.
+5. GM selects campaign and imports private GM JSON pack. Assign character sheets using the player UUIDs. Players sign in separately. Reveals and sheets refresh every four seconds. GM changes to private notes and clocks are saved via database requests; public clocks are explicitly published snapshots.
+6. This is a preview: only one GM editor at a time; no concurrent write protection, full dice engine, validated player mutations, private media storage or offline-to-cloud state migration yet. Do not use for production play before testing.
+
+## Acceptance tests (not yet executed against a live project)
+- Anonymous users cannot read any campaign tables.
+- Player A cannot read GM records or player B's sheets or private messages.
+- A player cannot modify membership, sheets, reveals or GM records.
+- A GM can upload pack, reveal and hide a scene, save notes and assign sheets.
+- An unrelated account cannot read another campaign.
+- Signing out clears private screen; password is never persisted by app.
+- Reveal changes appear on player view within polling interval.
+- Keep all backups and unrevealed media outside the public repository.
