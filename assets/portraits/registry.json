@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "approved": true,
+  "format": "WebP",
+  "display": {
+    "inline": [
+      36,
+      48
+    ],
+    "card": [
+      72,
+      96
+    ],
+    "focus": [
+      144,
+      192
+    ]
+  },
+  "portraits": [
+    {
+      "id": "calder",
+      "path": "assets/portraits/calder.webp",
+      "sha": "09676faae4361921fff69d5794f9398f4092dfe7",
+      "notes": "Approved standalone portrait."
+    },
+    {
+      "id": "nareen",
+      "path": "assets/portraits/nareen.webp",
+      "sha": "2059e6a0aa2fa1b795f5487188a5ca7e627c35a7",
+      "notes": "Approved earlier standalone version."
+    },
+    {
+      "id": "niro",
+      "path": "assets/portraits/niro.webp",
+      "sha": "1c6e558d09d3185fc69552db441a60c6308a41bb",
+      "notes": "Approved standalone portrait."
+    },
+    {
+      "id": "ralbek",
+      "path": "assets/portraits/ralbek.webp",
+      "sha": "2dd8f83a87781316ee3829e9f69f8cb8a14b11c8",
+      "notes": "Approved standalone portrait."
+    },
+    {
+      "id": "taan",
+      "path": "assets/portraits/taan.webp",
+      "sha": "939e7c1f2e36680676800d9e070aa5aed68cbabc",
+      "notes": "Approved standalone portrait."
+    },
+    {
+      "id": "tal",
+      "path": "assets/portraits/tal.webp",
+      "sha": "9e4df8c8d9b36f56d7b74d0ce593474575aced9e",
+      "notes": "Approved standalone portrait."
+    },
+    {
+      "id": "venn",
+      "path": "assets/portraits/venn.webp",
+      "sha": "cb03e9a2674309495b2afb35cee3aec6eda04133",
+      "notes": "Approved standalone portrait."
+    },
+    {
+      "id": "vey",
+      "path": "assets/portraits/vey.webp",
+      "sha": "a9350aebdd92a065966dc4aece8354fbb6f2b1ff",
+      "notes": "Approved standalone portrait."
+    },
+    {
+      "id": "voss",
+      "path": "assets/portraits/voss.webp",
+      "sha": "dc973935a0170f9563ced17ae0865be20b6066b7",
+      "notes": "Approved composite crop; retained aspect ratio."
+    }
+  ]
+}
