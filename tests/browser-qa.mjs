@@ -100,14 +100,16 @@ try{
    assert.equal(await page.locator('.scene-nav select').inputValue(),'1');
    if(width===375){
      await page.locator('.scene-nav select').selectOption('0');
-     await page.getByRole('button',{name:'Release / edit scene text',exact:true}).click();
-     let dialog=page.locator('dialog.execution-dialog');
-     await dialog.locator('textarea').fill('Briefing approved for players.');
-     await dialog.getByRole('button',{name:'Release to all players',exact:true}).click();
-     await dialog.waitFor({state:'detached'});
+     const scene=page.locator('.story-guide .shared-scene');
+     const material=scene.locator('.player-publication');
+     const text=material.locator('.material-card').last();
+     await text.locator('textarea').fill('Briefing approved for players.');
+     await text.getByRole('button',{name:'Save draft',exact:true}).click();
+     assert(!('E01-S01' in (await page.evaluate(()=>window.qaRecords())).shared));
+     await text.getByRole('button',{name:'Release / update text',exact:true}).click();
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['E01-S01'].text,'Briefing approved for players.');
      await page.getByRole('button',{name:'Recovery contract',exact:true}).click();
-     dialog=page.locator('dialog.execution-dialog');
+     let dialog=page.locator('dialog.execution-dialog');
      await dialog.getByRole('checkbox').check();
      await dialog.locator('select').selectOption('in progress');
      await dialog.getByRole('button',{name:'Save task status'}).click();
@@ -117,16 +119,14 @@ try{
      const module=page.locator('dialog.module-dialog');
      const chapter=module.locator('.module-chapter').first();
      assert.equal(await module.locator('.shared-scene').count(),3);
-     assert.deepEqual(await chapter.locator(':scope > p').allTextContents(),await page.locator('.story-guide .shared-scene > p').allTextContents());
-     await chapter.getByRole('button',{name:'Release / edit scene text',exact:true}).click();
-     dialog=page.locator('dialog.execution-dialog');
-     assert.equal(await dialog.locator('textarea').inputValue(),'Briefing approved for players.');
-     await dialog.getByRole('button',{name:'Withdraw from player view'}).click();
-     // Confirm handled via page dialog listener.
-     await dialog.waitFor({state:'detached'});
+     assert.deepEqual(await chapter.locator('.gm-private > p').allTextContents(),await scene.locator('.gm-private > p').allTextContents());
+     const moduleText=chapter.locator('.player-publication .material-card').last();
+     await moduleText.locator('textarea').waitFor();
+     assert.equal(await moduleText.locator('textarea').inputValue(),'Briefing approved for players.');
+     await moduleText.getByRole('button',{name:'Withdraw text',exact:true}).click();
      assert(!('E01-S01' in (await page.evaluate(()=>window.qaRecords())).shared));
      const tower=module.locator('.module-chapter').nth(2);
-     await tower.getByRole('button',{name:'Recover encrypted archive (4)',exact:true}).click();
+     await tower.getByRole('button',{name:'Edit Recover encrypted archive (4)',exact:true}).click();
      dialog=page.locator('dialog.execution-dialog');
      await dialog.getByRole('button',{name:'+2',exact:true}).click();
      await dialog.getByRole('checkbox').check();
@@ -135,7 +135,7 @@ try{
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['clock:E01-C02'].text,'2/4');
      await module.getByRole('button',{name:'Close module'}).click();
      await page.locator('.scene-nav select').selectOption('2');
-     await page.getByRole('button',{name:'Recover encrypted archive (4)',exact:true}).click();
+     await page.getByRole('button',{name:'Edit Recover encrypted archive (4)',exact:true}).click();
      dialog=page.locator('dialog.execution-dialog');
      await dialog.getByRole('button',{name:'+2',exact:true}).click();
      await dialog.getByRole('button',{name:'Save clock',exact:true}).click();
@@ -145,7 +145,7 @@ try{
      assert(!JSON.stringify(state.shared).includes('SECRET'));
      await page.screenshot({path:'qa-results/'+prefix+'-execution.png',fullPage:true});
      assert.deepEqual(errors,[]);
-     console.log('GM execution QA passed: narrative, task, shared clock, cross-guide state and private text isolation');
+     console.log('GM publication QA passed: private draft, release, withdrawal, cross-guide state and clock isolation');
    }
    results.push({width,...m});
    await page.close();
