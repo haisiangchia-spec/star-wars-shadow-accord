@@ -23,9 +23,9 @@ if(live){
 }
 const gmStart=html.indexOf('async function gm(){');
 const sceneStart=html.indexOf('async function display(){',gmStart);
-const sceneEnd=html.indexOf('await episodeStoryGuide(draft,ep,sceneIndex,go);',sceneStart);
+const sceneEnd=html.indexOf('await episodeStoryGuide(draft,ep,sceneIndex,go,nav);',sceneStart);
 assert(gmStart>=0&&sceneStart>gmStart&&sceneEnd>sceneStart,'Scene harness anchors changed');
-const scene=html.slice(sceneStart,sceneEnd)+'await episodeStoryGuide(draft,ep,sceneIndex,go);scenes.replaceChildren(draft)}';
+const scene=html.slice(sceneStart,sceneEnd)+'await episodeStoryGuide(draft,ep,sceneIndex,go,nav);scenes.replaceChildren(draft)}';
 const startup='const inviteToken=new URLSearchParams(location.hash.slice(1)).get(\'invite\');if(inviteToken)invitationRegistration(inviteToken);else login();';
 assert(html.includes(startup),'Startup anchor changed');
 const fixture=`
@@ -80,6 +80,10 @@ try{
    await page.screenshot({path:'qa-results/'+prefix+'-selector.png',fullPage:true});
    await card.click();
    await page.locator('.scene-nav select').waitFor({state:'visible'});
+   assert.equal(await page.locator('.story-guide .shared-scene').count(),1);
+   const ordering=await page.locator('.episode-header, .scene-nav, .story-guide').evaluateAll(els=>els.map(e=>e.className.split(' ')[0]));
+   assert.deepEqual(ordering,['episode-header','scene-nav','story-guide']);
+   assert.equal(await page.getByText('All scenes — routes and branching options',{exact:true}).count(),0);
    const m=await page.evaluate(()=>{
      const rect=el=>{const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height,left:r.left,right:r.right}};
      return {buttons:[...document.querySelectorAll('.console-controls>button')].map(rect),scene:[...document.querySelectorAll('.scene-nav>button,.scene-nav select')].map(rect),overflow:document.documentElement.scrollWidth>innerWidth};
@@ -109,9 +113,11 @@ try{
      await dialog.getByRole('button',{name:'Save task status'}).click();
      await dialog.waitFor({state:'detached'});
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['task:E01-S01:contract'].status,'in progress');
-     await page.getByRole('button',{name:'Read full adventure module',exact:true}).click();
+     await page.getByRole('button',{name:'Read full episode narrative',exact:true}).click();
      const module=page.locator('dialog.module-dialog');
      const chapter=module.locator('.module-chapter').first();
+     assert.equal(await module.locator('.shared-scene').count(),3);
+     assert.deepEqual(await chapter.locator(':scope > p').allTextContents(),await page.locator('.story-guide .shared-scene > p').allTextContents());
      await chapter.getByRole('button',{name:'Release / edit scene text',exact:true}).click();
      dialog=page.locator('dialog.execution-dialog');
      assert.equal(await dialog.locator('textarea').inputValue(),'Briefing approved for players.');
