@@ -158,8 +158,9 @@ function sceneActions(ep,sc){
 }
 function sceneNarrativeBlocks(value){return String(value||'').split(/\n\s*\n/).flatMap(p=>{const sentences=p.match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)/g)||[p];if(sentences.length<4)return [p];const groups=[];for(let i=0;i<sentences.length;i+=2)groups.push(sentences.slice(i,i+2).join('').trim());return groups}).filter(p=>p.trim())}
 
+const episodePlayerBriefings={E01:"Five years have passed since the Battle of Endor. Although the New Republic has liberated many former Imperial territories, its authority remains uneven across the frontier. Abandoned military installations, disputed salvage claims and isolated settlements are commonplace.\n\nCivilian recovery crews operate in the gaps left by the retreating Empire. Their work ranges from retrieving lost equipment to investigating abandoned facilities and transporting essential supplies.\n\nThe Wayward Hound has arrived at Adelphi Base, a New Republic outpost supporting operations along the frontier. For its crew, the base offers a chance to find employment, replenish supplies and establish new contacts."};
 const episodeCrawls={
- E01:"Five years after the Battle of Endor, the NEW REPUBLIC struggles to restore order. Across the frontier, Imperial stockpiles have vanished from official records.\n\nAt Adelphi Base, a civilian recovery crew receives an offer to investigate a forgotten depot. What begins as a contract may lead the Wayward Hound far beyond familiar space."
+ E01:"Five years after the Battle of Endor, the NEW REPUBLIC struggles to restore order. Across the frontier, Imperial stockpiles have vanished from official records.\n\nAt Adelphi Base, the independent crew of the Wayward Hound seeks its place in a galaxy struggling to emerge from war."
 };
 const episodeLocations={E01:'l01',E02:'l06',E03:'l09',E04:'l12',E05:'l14',E06:'l16',E08:'l18',E09:'l19',E10:'l20'};
 function materialPanel(title){const p=E('div');p.className='material-card';p.append(E('h4',title));return p}
@@ -167,7 +168,7 @@ function publicationText(ep,sc,kind){
  const id=kind==='crawl'?'crawl:'+ep.id:sc?.id||'episode-brief:'+ep.id;
  const key='draft:'+id, label=kind==='crawl'?'Opening crawl':sc?'Scene read-aloud':'Player briefing';
  const box=materialPanel(label),row=E('div');row.className='execution-row';showReleaseStatus(row,id,label);box.append(row);
- const fallback=kind==='crawl'?(ep.playerCrawl||episodeCrawls[ep.id]||''):(sc?.player??ep.playerBriefing??ep.scenes[0]?.player??'');
+ const fallback=kind==='crawl'?(ep.playerCrawl||episodeCrawls[ep.id]||''):(sc?.player??ep.playerBriefing??episodePlayerBriefings[ep.id]??'');
  const title=I(box,'Player-visible title','text',kind==='crawl'?ep.title:sc?.title||ep.title);
  const txt=T(box,fallback);txt.rows=kind==='crawl'?6:5;txt.dataset.dirty='false';title.disabled=txt.disabled=true;
  const controls=E('div');controls.className='publication-actions';box.append(controls);
