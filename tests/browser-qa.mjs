@@ -26,7 +26,7 @@ const sceneStart=html.indexOf('async function display(){',gmStart);
 const sceneEnd=html.indexOf('await episodeStoryGuide(draft,ep,sceneIndex,go,nav);',sceneStart);
 assert(gmStart>=0&&sceneStart>gmStart&&sceneEnd>sceneStart,'Scene harness anchors changed');
 const scene=html.slice(sceneStart,sceneEnd)+'await episodeStoryGuide(draft,ep,sceneIndex,go,nav);scenes.replaceChildren(draft)}';
-const startup='const inviteToken=new URLSearchParams(location.hash.slice(1)).get(\'invite\');if(inviteToken)invitationRegistration(inviteToken);else login();';
+const startup='const inviteToken=new URLSearchParams(location.hash.slice(1)).get(\'invite\');if(inviteToken)invitationRegistration(inviteToken);else restoreLogin();';
 assert(html.includes(startup),'Startup anchor changed');
 const fixture=`
 const records=new Map(),shared=new Map();
