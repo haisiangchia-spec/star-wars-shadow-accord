@@ -30,6 +30,7 @@ const startup='const inviteToken=new URLSearchParams(location.hash.slice(1)).get
 assert(html.includes(startup),'Startup anchor changed');
 const fixture=`
 const records=new Map(),shared=new Map();
+records.set('note:E01-S01','SECRET legacy personal note');
 get=async(t,id)=>(t==='reveals'?shared:records).get(id);
 put=async(t,id,body)=>(t==='reveals'?shared:records).set(id,structuredClone(body));
 removeReveal=async id=>shared.delete(id);
@@ -40,10 +41,10 @@ db={from(t){return {select(){return this},eq(){return Promise.resolve({data:[{ca
 user={id:'fixture-gm'};
 gm=async function(){
 pack={episodes:[{id:'E01',title:"Dead Man's Cargo",gm:'SECRET GM overview',scenes:[
-{id:'E01-S01',title:'Adelphi briefing',player:'Recover authenticated records.',gm:'SECRET GM briefing'},
+{id:'E01-S01',title:'Adelphi briefing',player:'Recover authenticated records.',gm:'SECRET GM briefing',characterIntroductions:{N01:'A New Republic officer.'}},
 {id:'E01-S02',title:'Karthos arrival',player:'Someone lives here.',gm:'Establish access.'},
 {id:'E01-S03',title:'Communications tower',player:'Orders bear Halvek authorization.',gm:'SECRET external operator',clocks:[{id:'E01-C01',size:6,title:'Garrison alerted',trigger:'Security detects intrusion',completion:'Mobilize defenders'},{id:'E01-C02',size:4,title:'Recover encrypted archive',trigger:'Protected download',completion:'Unlock C001'},{id:'E01-C03',size:4,title:'Remote archive purge',trigger:'External operator detects intrusion',completion:'SECRET erase records'}],consequences:[{clock:'E01-C02',delta:2,label:'Standard download progress +2'}]}
-]}]};
+]}],npcs:[{id:'N01',title:'Agent Example',gm:'SECRET NPC background'}]};
 const guide=S('Episode guide'),sel=dropdown(guide,'Episode',['E01']),scenes=E('div');guide.append(scenes);
 let sceneIndex=0,renderVersion=0;
 ${scene}
@@ -127,14 +128,21 @@ try{
      await page.locator('.scene-nav select').selectOption('0');
      const scene=page.locator('.story-guide .shared-scene');
      const material=scene.locator('.player-publication');
-     const text=material.locator('.material-card').filter({has:page.getByRole('heading',{name:'Scene read-aloud',exact:true})});
+     const text=scene.locator(':scope > .material-card');
+     assert.deepEqual(await scene.locator(':scope > h3, :scope > .material-card, :scope > .scene-gm-notes, :scope > .scene-player-material').evaluateAll(els=>els.map(e=>e.matches('h3')?'title':e.matches('.material-card')?'read-aloud':e.matches('.scene-gm-notes')?'gm-notes':'player-material')),['title','read-aloud','gm-notes','player-material']);
+     const sceneNotes=scene.locator('.scene-gm-notes');
+     const sceneNote=sceneNotes.getByRole('textbox',{name:'GM Notes'});
+     assert((await sceneNote.inputValue()).includes('SECRET legacy personal note'));
+     await sceneNote.fill('SECRET edited scene notes');
+     await sceneNotes.getByRole('button',{name:'Save GM notes'}).click();
+     assert.equal((await page.evaluate(()=>window.qaRecords())).private['note:scene:E01-S01'],'SECRET edited scene notes');
      assert.equal(await material.locator('.scene-location-card').count(),2);
-     assert.equal(await material.locator('.scene-locations select').count(),0);
+     assert.equal(await material.locator('.scene-material-cards select').count(),0);
      assert.equal(await page.locator('.episode-header .scene-location-card').count(),0);
      const baseCard=material.locator('[data-location-id="l01"]'),roomCard=material.locator('[data-location-id="l02"]');
      assert.equal(await baseCard.locator('strong').innerText(),'Adelphi Base');
      assert.equal(await roomCard.locator('strong').innerText(),'Adelphi briefing room');
-     assert((await roomCard.locator('.journal-card-copy p').innerText()).includes('holographic planning table'));
+     assert((await roomCard.locator('.journal-card-summary').innerText()).includes('holographic planning table'));
      const baseSwitch=baseCard.getByRole('switch'),roomSwitch=roomCard.getByRole('switch');
      await baseSwitch.waitFor();
      assert.equal(await baseSwitch.getAttribute('aria-checked'),'true');
@@ -151,6 +159,31 @@ try{
      await roomSwitch.click();
      assert(!(await page.evaluate(()=>window.qaJournal())).some(x=>x.id==='art:l02'));
      await roomSwitch.click();
+     assert.equal(await material.locator('.scene-character-card').count(),1);
+     assert.equal(await material.getByRole('button',{name:'Details',exact:true}).count(),0);
+     await roomCard.getByRole('button',{name:'Open Adelphi briefing room'}).click();
+     let dialog=page.locator('dialog.execution-dialog');
+     await dialog.getByRole('textbox',{name:'Player description'}).fill('Updated public location description.');
+     await dialog.getByRole('textbox',{name:'GM-only information'}).fill('SECRET location detail');
+     await dialog.getByRole('button',{name:'Update published card'}).click();
+     await dialog.getByRole('button',{name:'Close',exact:true}).click();
+     let cardState=await page.evaluate(()=>window.qaRecords());
+     assert.equal(cardState.shared['art:E01-S01:l02'].text,'Updated public location description.');
+     assert.equal(cardState.private['note:material:location:l02'],'SECRET location detail');
+     const npcCard=material.locator('[data-npc-id="N01"]');
+     await npcCard.getByRole('button',{name:'Open Agent Example'}).click();
+     dialog=page.locator('dialog.execution-dialog');
+     assert((await dialog.getByRole('textbox',{name:'GM-only information'}).inputValue()).includes('SECRET NPC background'));
+     await dialog.getByRole('textbox',{name:'Player description'}).fill('Updated public character description.');
+     await dialog.getByRole('textbox',{name:'GM-only information'}).fill('SECRET revised NPC background');
+     await dialog.getByRole('button',{name:'Save card draft'}).click();
+     await dialog.getByRole('button',{name:'Close',exact:true}).click();
+     assert(!('npc-profile:N01' in (await page.evaluate(()=>window.qaRecords())).shared));
+     await npcCard.getByRole('switch').click();
+     cardState=await page.evaluate(()=>window.qaRecords());
+     assert.equal(cardState.shared['npc-profile:N01'].text,'Updated public character description.');
+     assert.equal(cardState.private['note:material:npc-profile:N01'],'SECRET revised NPC background');
+     assert(!JSON.stringify(cardState.shared).includes('SECRET'));
      await text.locator('textarea').fill('Briefing approved for players.');
      await text.getByRole('button',{name:'Save draft',exact:true}).click();
      assert(!('E01-S01' in (await page.evaluate(()=>window.qaRecords())).shared));
@@ -163,19 +196,14 @@ try{
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['E01-S01'].text,'Briefing approved for players.');
      await text.getByRole('button',{name:'Update published text',exact:true}).click();
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['E01-S01'].text,'Revised briefing.');
-     await page.getByRole('button',{name:'Recovery contract',exact:true}).click();
-     let dialog=page.locator('dialog.execution-dialog');
-     await dialog.getByRole('switch').check();
-     await dialog.locator('select').selectOption('in progress');
-     await dialog.getByRole('button',{name:'Save task status'}).click();
-     await dialog.waitFor({state:'detached'});
-     assert.equal((await page.evaluate(()=>window.qaRecords())).shared['task:E01-S01:contract'].status,'in progress');
+     // Scene task controls were intentionally removed in 745f974.
+     assert.equal(await page.getByRole('button',{name:'Recovery contract',exact:true}).count(),0);
      await page.getByRole('button',{name:'Read full episode narrative',exact:true}).click();
      const module=page.locator('dialog.module-dialog');
      const chapter=module.locator('.module-chapter').first();
      assert.equal(await module.locator('.shared-scene').count(),3);
-     assert.deepEqual(await chapter.locator('.gm-private > p').allTextContents(),await scene.locator('.gm-private > p').allTextContents());
-     const moduleText=chapter.locator('.player-publication .material-card').filter({has:page.getByRole('heading',{name:'Scene read-aloud',exact:true})});
+     assert.equal(await chapter.locator('.scene-gm-notes textarea').inputValue(),'SECRET edited scene notes');
+     const moduleText=chapter.locator(':scope > .material-card');
      await moduleText.locator('textarea').waitFor();
      assert.equal(await moduleText.locator('textarea').inputValue(),'Revised briefing.');
      const modulePublish=moduleText.getByRole('switch',{name:'Publish Scene read-aloud'});

@@ -32,3 +32,9 @@ test('legacy released art gains its actual location title and description; custo
  assert(body.text.includes('canyons'));
  assert.equal(withIllustrationDetails({illustrationId:'l03',text:'Custom clue'}).text,'Custom clue');
 });
+
+test('edited location title and public description are retained on publication',()=>{
+ const body=withIllustrationDetails({illustrationId:'l03',locationProfile:true,title:'Depot entrance',text:'Revised public description.'});
+ assert.equal(body.title,'Depot entrance');
+ assert.equal(body.text,'Revised public description.');
+});

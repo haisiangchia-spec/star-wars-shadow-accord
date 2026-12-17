@@ -77,5 +77,5 @@ export function withIllustrationDetails(body) {
  const details=illustrationDetails(body.illustrationId);
  if(!details)return body;
  // Supply missing legacy descriptions; do not discard existing custom copy.
- return {...body,title:details.title,text:body.text||details.text};
+ return {...body,title:body.locationProfile&&body.title?body.title:details.title,text:body.text||details.text};
 }
