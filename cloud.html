@@ -23,7 +23,7 @@
 .scene-location-card .publication-switch{margin-left:8px}.scene-location-card .journal-card-copy p{line-height:1.45}
 
 .journal-card-open{display:flex;width:100%;text-align:left;border:0;background:none;margin:0;padding:3px;align-items:flex-start;gap:10px;font:inherit;color:var(--ink);white-space:normal}.journal-card-open:hover{color:var(--ink);background:#e9dfcc55}.journal-card-art{display:block;flex:0 0 90px;max-width:90px}.journal-card-art img{display:block;max-width:100%;max-height:100px;object-fit:contain}.journal-card-copy{display:block;text-align:left}.journal-card-copy strong,.journal-card-summary{display:block}.journal-card-summary{margin:3px 0;font-size:15px;line-height:1.45}.scene-material-cards .journal-card{margin:7px 0}.scene-material-cards .publication-switch{margin-left:8px}.execution-dialog .gm-private textarea,.execution-dialog .player-publication textarea{width:100%;resize:vertical}.scene-gm-notes textarea{min-height:120px}
-.scene-material-cards .journal-card{padding:10px}.scene-card-header{display:flex;gap:10px;align-items:center;min-width:0}.scene-card-header .scene-card-art{flex:0 0 76px;max-width:76px;margin:0;min-height:0;padding:0}.scene-card-header .scene-card-art img{display:block;max-width:100%;max-height:94px;object-fit:contain}.scene-card-header .scene-card-title{flex:1;min-width:0;margin:0}.scene-card-title input{font-weight:700;width:100%;min-width:0}.scene-card-header .gm-notes-action{flex:0 0 auto;align-self:center;margin:0}.scene-material-fields label{display:block}.scene-material-fields textarea{width:100%;resize:vertical;min-height:75px}.scene-material-cards .publication-actions{margin-top:5px;flex-wrap:wrap;align-items:center}.scene-material-cards .publication-switch{margin-left:0}.scene-material-cards .card-save-status:empty{display:none}
+.scene-material-cards .journal-card{padding:10px}.scene-card-header{display:flex;gap:10px;align-items:center;min-width:0}.scene-card-header .scene-card-art{flex:0 0 76px;max-width:76px;margin:0;min-height:0;padding:0}.scene-card-header .scene-card-art img{display:block;max-width:100%;max-height:94px;object-fit:contain}.scene-card-header .scene-card-title{flex:1;min-width:0;margin:0}.scene-card-title input{font-weight:700;width:100%;min-width:0}.scene-location-card .scene-card-header{display:flex;flex-direction:column;align-items:stretch;gap:6px}.scene-location-card .scene-card-header .scene-card-art{width:100%;max-width:none;flex:none;aspect-ratio:auto}.scene-location-card .scene-card-header .scene-card-art img{width:100%;height:auto;max-height:none;object-fit:contain}.scene-location-card .scene-card-title{width:100%}.scene-card-title input,.scene-material-fields textarea{display:block;margin:4px 0}.scene-material-cards .gm-notes-action{flex:none;margin:0}.scene-material-fields label{display:block}.scene-material-fields textarea{width:100%;resize:vertical;min-height:75px}.scene-material-cards .publication-actions{margin-top:5px;flex-wrap:wrap;align-items:center}.scene-material-cards .publication-switch{margin-left:0}.scene-material-cards .card-save-status:empty{display:none}
 </style></head><body><h1>The Shadow Accord</h1><div class="header-meta"><small>Campaign companion</small><a href="index.html">Offline GM workspace</a></div><div id="status" role="status"></div><main id="app"></main><script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 import {groups,actions,rating,attribute,roll,resistance,normalize,stressChange,enteredResult,resistanceCost} from './rules.mjs';
@@ -269,16 +269,15 @@ function sceneMaterialCard(parent,ep,sc,opts){
  const card=E('div');card.className='journal-card '+opts.className;card.dataset[opts.dataKey]=opts.id;parent.append(card);
  const header=E('div');header.className='scene-card-header';card.append(header);
  const art=opts.art();if(art){art.classList.add('scene-card-art');header.append(art)}
- const title=I(header,'Title','text',opts.title);title.parentElement.className='scene-card-title';
- const gm=iconButton('GM notes: '+opts.title,'lock',()=>openMaterialNotes(opts,title.value||opts.title));gm.classList.add('gm-notes-action');gm.title='GM notes';header.append(gm);
+ const title=I(header,'Title','text',opts.title);title.parentElement.className='scene-card-title';if(opts.dataKey==='locationId'){title.parentElement.firstChild.remove();title.setAttribute('aria-label','Title')}
+ const gm=iconButton('GM notes: '+opts.title,'lock',()=>openMaterialNotes(opts,title.value||opts.title));gm.classList.add('gm-notes-action');gm.title='GM notes';
  const fields=E('div');fields.className='scene-material-fields';card.append(fields);
- const summary=I(fields,'Card summary','text','');summary.placeholder='Optional';
- const descriptionLabel=E('label','Player description');const txt=T(descriptionLabel,'');txt.rows=4;txt.setAttribute('aria-label','Player description');fields.append(descriptionLabel);
+ const descriptionLabel=E('label','Description');const txt=T(descriptionLabel,'');txt.rows=4;txt.setAttribute('aria-label','Description');fields.append(descriptionLabel);
  const controls=E('div');controls.className='publication-actions';card.append(controls);
  const message=E('small');message.className='card-save-status';message.setAttribute('role','status');card.append(message);
- const inputs=[title,summary,txt];let baseline,loaded=false,revision=0;
+ const inputs=[title,txt];let baseline,legacySummary='',loaded=false,revision=0;
  const dirty=()=>txt.dataset.dirty==='true';txt.dataset.dirty='false';for(const field of inputs){field.disabled=true;field.oninput=()=>{txt.dataset.dirty='true';message.textContent='Unsaved changes'}}
- const payload=()=>opts.public({title:title.value,summary:summary.value,text:txt.value});
+ const payload=()=>opts.public({title:title.value,summary:legacySummary,text:txt.value});
  const save=async()=>{
   if(!loaded)throw Error('Card is still loading');
   const value=payload(),latest=await get('gm_records',opts.draftKey);
@@ -290,14 +289,14 @@ function sceneMaterialCard(parent,ep,sc,opts){
  const load=async()=>{
   const seq=++revision;const [released,value,draft]=await Promise.all([opts.isPublished(),opts.load(),get('gm_records',opts.draftKey)]);
   if(seq!==revision)return released;
-  if(!dirty()){baseline=draft;title.value=value.title;summary.value=value.summary||'';txt.value=value.text||''}
+  if(!dirty()){baseline=draft;title.value=value.title;legacySummary=value.summary||'';txt.value=value.text||''}
   loaded=true;for(const field of inputs)field.disabled=false;saveButton.disabled=update.disabled=false;update.hidden=!released;return released
  };
  publicationSwitch(controls,opts.label,load,async on=>{
   if(on){validCard(payload());const value=await save();await opts.publish(value);message.textContent='Published'}else{await opts.withdraw();if(!dirty())message.textContent=''}
   markActivity(ep,sc,(title.value||opts.title)+(on?' published':' unpublished'));refreshExecutionViews()
  });
- controls.append(saveButton,update);return card
+ controls.append(saveButton,gm,update);return card
 }
 function publicationImage(parent,ep,sc){
  for(const id of sceneLocationIds(sc)){

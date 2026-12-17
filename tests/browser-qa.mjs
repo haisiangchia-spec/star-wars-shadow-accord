@@ -71,6 +71,7 @@ try{
      if(u.hostname==='cdn.jsdelivr.net'&&u.pathname.includes('supabase-js')){
        return route.fulfill({contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},body:'export function createClient(){throw new Error("QA must not use real authentication")}'});
      }
+     if(/\/assets\/(illustrations\/l0[12]|portraits\/n01)\.webp$/.test(u.pathname))return route.fulfill({contentType:'image/webp',body:await readFile(u.pathname.slice(u.pathname.lastIndexOf('/assets/')+1))});
      return route.abort();
    });
    await page.goto(base);
@@ -142,7 +143,7 @@ try{
      const baseCard=material.locator('[data-location-id="l01"]'),roomCard=material.locator('[data-location-id="l02"]');
      assert.equal(await baseCard.getByRole('textbox',{name:'Title',exact:true}).inputValue(),'Adelphi Base');
      assert.equal(await roomCard.getByRole('textbox',{name:'Title',exact:true}).inputValue(),'Adelphi briefing room');
-     assert((await roomCard.getByRole('textbox',{name:'Player description'}).inputValue()).includes('holographic planning table'));
+     assert((await roomCard.getByRole('textbox',{name:'Description'}).inputValue()).includes('holographic planning table'));
      const baseSwitch=baseCard.getByRole('switch'),roomSwitch=roomCard.getByRole('switch');
      await baseSwitch.waitFor();
      assert.equal(await baseSwitch.getAttribute('aria-checked'),'true');
@@ -160,29 +161,42 @@ try{
      assert(!(await page.evaluate(()=>window.qaJournal())).some(x=>x.id==='art:l02'));
      await roomSwitch.click();
      assert.equal(await material.locator('.scene-character-card').count(),1);
+     assert.equal(await material.getByRole('textbox',{name:'Card summary',exact:true}).count(),0);
+     await roomCard.locator('.scene-card-art').scrollIntoViewIfNeeded();
+     await roomCard.locator('.scene-card-art img').evaluate(img=>img.decode());
+     const locationLayout=await roomCard.locator('.scene-card-header').evaluate(header=>{const art=header.querySelector('.scene-card-art').getBoundingClientRect(),title=header.querySelector('.scene-card-title').getBoundingClientRect();return {width:header.getBoundingClientRect().width,imageWidth:art.width,imageBottom:art.bottom,titleTop:title.top}});
+     assert(Math.abs(locationLayout.width-locationLayout.imageWidth)<1,'Location art should fill the card width');
+     assert(locationLayout.imageBottom<=locationLayout.titleTop,'Location title should be below the image');
+     const characterLayout=await material.locator('.scene-character-card .scene-card-header').evaluate(header=>{const art=header.querySelector('.scene-card-art').getBoundingClientRect(),title=header.querySelector('.scene-card-title').getBoundingClientRect();return {imageRight:art.right,titleLeft:title.left}});
+     assert(characterLayout.imageRight<=characterLayout.titleLeft,'Character art remains beside the title');
+     for(const card of await material.locator('.journal-card').all()){
+       assert.equal(await card.locator('.publication-actions > .gm-notes-action').count(),1);
+       assert.equal(await card.locator('.publication-actions > button[aria-label="Save card draft"] + .gm-notes-action').count(),1);
+     }
+
      assert.equal(await material.getByRole('button',{name:'Details',exact:true}).count(),0);
      assert.equal(await material.locator('.journal-card-open').count(),0);
-     await roomCard.getByRole('textbox',{name:'Player description'}).fill('Updated public location description.');
+     await roomCard.getByRole('textbox',{name:'Description'}).fill('Updated public location description.');
      await roomCard.getByRole('button',{name:'GM notes: Adelphi briefing room'}).click();
      let dialog=page.locator('dialog.execution-dialog');
-     assert.equal(await dialog.getByRole('textbox',{name:'Player description'}).count(),0);
+     assert.equal(await dialog.getByRole('textbox',{name:'Description'}).count(),0);
      assert.equal(await dialog.getByRole('textbox',{name:'Title',exact:true}).count(),0);
      await dialog.getByRole('textbox',{name:'GM-only information'}).fill('SECRET location detail');
      await dialog.getByRole('button',{name:'Save GM notes'}).click();
      await dialog.getByRole('button',{name:'Close',exact:true}).click();
-     assert.equal(await roomCard.getByRole('textbox',{name:'Player description'}).inputValue(),'Updated public location description.');
+     assert.equal(await roomCard.getByRole('textbox',{name:'Description'}).inputValue(),'Updated public location description.');
      assert.notEqual((await page.evaluate(()=>window.qaRecords())).shared['art:E01-S01:l02'].text,'Updated public location description.');
      await roomCard.getByRole('button',{name:'Update published card'}).click();
      let cardState=await page.evaluate(()=>window.qaRecords());
      assert.equal(cardState.shared['art:E01-S01:l02'].text,'Updated public location description.');
      assert.equal(cardState.private['note:material:location:l02'],'SECRET location detail');
      const npcCard=material.locator('[data-npc-id="N01"]');
-     await npcCard.getByRole('textbox',{name:'Player description'}).fill('Updated public character description.');
+     await npcCard.getByRole('textbox',{name:'Description'}).fill('Updated public character description.');
      await npcCard.getByRole('button',{name:'Save card draft'}).click();
      await npcCard.getByRole('button',{name:'GM notes: Agent Example'}).click();
      dialog=page.locator('dialog.execution-dialog');
      assert((await dialog.getByRole('textbox',{name:'GM-only information'}).inputValue()).includes('SECRET NPC background'));
-     assert.equal(await dialog.getByRole('textbox',{name:'Player description'}).count(),0);
+     assert.equal(await dialog.getByRole('textbox',{name:'Description'}).count(),0);
      await dialog.getByRole('textbox',{name:'GM-only information'}).fill('SECRET revised NPC background');
      await dialog.getByRole('button',{name:'Save GM notes'}).click();
      await dialog.getByRole('button',{name:'Close',exact:true}).click();
@@ -191,7 +205,7 @@ try{
      cardState=await page.evaluate(()=>window.qaRecords());
      assert.equal(cardState.shared['npc-profile:N01'].text,'Updated public character description.');
      assert.equal(cardState.private['note:material:npc-profile:N01'],'SECRET revised NPC background');
-     await npcCard.getByRole('textbox',{name:'Player description'}).fill('A revised public character description.');
+     await npcCard.getByRole('textbox',{name:'Description'}).fill('A revised public character description.');
      await npcCard.getByRole('button',{name:'Update published card'}).click();
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['npc-profile:N01'].text,'A revised public character description.');
      assert(!JSON.stringify(cardState.shared).includes('SECRET'));
