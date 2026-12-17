@@ -34,6 +34,7 @@ records.set('note:E01-S01','SECRET legacy personal note');
 get=async(t,id)=>(t==='reveals'?shared:records).get(id);
 put=async(t,id,body)=>(t==='reveals'?shared:records).set(id,structuredClone(body));
 removeReveal=async id=>shared.delete(id);
+window.qaBusy=()=>busy;
 window.qaRecords=()=>({private:Object.fromEntries(records),shared:Object.fromEntries(shared)});
 window.qaJournal=()=>journalPlayerEntries([...shared].map(([id,body])=>({id,body})),[],[]);
 shared.set('art:episode:E01',{kind:'illustration',title:'Adelphi',illustrationId:'l01',episode:'E01',order:0,text:''});
@@ -109,6 +110,29 @@ try{
    await page.locator('.scene-nav>button').last().click();
    assert.equal(await page.locator('.scene-nav select').inputValue(),'1');
    if(width===375){
+     const confirmation=page.locator('dialog.confirmation-dialog');
+     async function chooseConfirmation(action){await confirmation.getByRole('button',{name:action,exact:true}).click();await confirmation.waitFor({state:'detached'});await page.waitForFunction(()=>!window.qaBusy())}
+     async function testNarrativeCard(card,id,label){
+       const original=await card.locator('textarea').inputValue(),revert=card.getByRole('button',{name:'Revert to original'}),save=card.getByRole('button',{name:'Save',exact:true}),toggle=card.getByRole('switch',{name:'Publish '+label});
+       assert(await revert.isDisabled());
+       await card.locator('textarea').fill('Unpublished draft for '+label);
+       assert(await revert.isEnabled());await save.click();
+       assert(!(''+id in (await page.evaluate(()=>window.qaRecords())).shared));
+       await revert.click();assert.equal(await card.locator('textarea').inputValue(),original);
+       assert(await revert.isDisabled());
+       await toggle.click();await card.locator('textarea').fill('Shared edit for '+label);await save.click();
+       await chooseConfirmation('Cancel');assert.equal((await page.evaluate(()=>window.qaRecords())).shared[id].text,original.trim());
+       await save.click();await chooseConfirmation('Save & publish');assert.equal((await page.evaluate(()=>window.qaRecords())).shared[id].text,'Shared edit for '+label);
+       await revert.click();await chooseConfirmation('Cancel');assert.equal(await card.locator('textarea').inputValue(),'Shared edit for '+label);
+       await revert.click();await chooseConfirmation('Revert & publish');assert.equal((await page.evaluate(()=>window.qaRecords())).shared[id].text,original.trim());assert(await revert.isDisabled());
+       await toggle.click();await chooseConfirmation('Cancel');assert.equal(await toggle.getAttribute('aria-checked'),'true');
+       await toggle.click();await chooseConfirmation('Unpublish');assert(!(id in (await page.evaluate(()=>window.qaRecords())).shared));
+       assert.equal(await card.getByRole('button',{name:/Update published/}).count(),0);
+     }
+     const crawl=page.locator('.episode-header .material-card').filter({has:page.getByRole('heading',{name:'Opening crawl',exact:true})});
+     await testNarrativeCard(crawl,'crawl:E01','Opening crawl');
+     await testNarrativeCard(overview.locator('.material-card'),'episode-brief:E01','Player Briefing');
+
      const gmNotes=overview.getByRole('textbox',{name:'GM Notes'});
      await gmNotes.waitFor();
      assert.equal(await gmNotes.inputValue(),'SECRET GM overview');
@@ -152,12 +176,13 @@ try{
      assert(locationState['art:episode:E01']);
      assert.equal(locationState['art:E01-S01:l02'].title,'Adelphi briefing room');
      assert(locationState['art:E01-S01:l02'].text.length>40);
-     await baseSwitch.click();
+     await baseSwitch.click();await chooseConfirmation('Cancel');assert.equal(await baseSwitch.getAttribute('aria-checked'),'true');
+     await baseSwitch.click();await chooseConfirmation('Unpublish');
      locationState=(await page.evaluate(()=>window.qaRecords())).shared;
      assert(!locationState['art:episode:E01']);
      assert(locationState['art:E01-S01:l02']);
      assert((await page.evaluate(()=>window.qaJournal())).some(x=>x.id==='art:l02'&&x.text.length>40));
-     await roomSwitch.click();
+     await roomSwitch.click();await chooseConfirmation('Unpublish');
      assert(!(await page.evaluate(()=>window.qaJournal())).some(x=>x.id==='art:l02'));
      await roomSwitch.click();
      assert.equal(await material.locator('.scene-character-card').count(),1);
@@ -171,11 +196,13 @@ try{
      assert(characterLayout.imageRight<=characterLayout.titleLeft,'Character art remains beside the title');
      for(const card of await material.locator('.journal-card').all()){
        assert.equal(await card.locator('.publication-actions > .gm-notes-action').count(),1);
-       assert.equal(await card.locator('.publication-actions > button[aria-label="Save card draft"] + .gm-notes-action').count(),1);
+       assert.equal(await card.locator('.publication-actions > button[aria-label="Save"] + .gm-notes-action').count(),1);
      }
 
      assert.equal(await material.getByRole('button',{name:'Details',exact:true}).count(),0);
      assert.equal(await material.locator('.journal-card-open').count(),0);
+     const roomOriginal=await roomCard.getByRole('textbox',{name:'Description'}).inputValue();
+     assert(await roomCard.getByRole('button',{name:'Revert to original'}).isDisabled());
      await roomCard.getByRole('textbox',{name:'Description'}).fill('Updated public location description.');
      await roomCard.getByRole('button',{name:'GM notes: Adelphi briefing room'}).click();
      let dialog=page.locator('dialog.execution-dialog');
@@ -186,13 +213,18 @@ try{
      await dialog.getByRole('button',{name:'Close',exact:true}).click();
      assert.equal(await roomCard.getByRole('textbox',{name:'Description'}).inputValue(),'Updated public location description.');
      assert.notEqual((await page.evaluate(()=>window.qaRecords())).shared['art:E01-S01:l02'].text,'Updated public location description.');
-     await roomCard.getByRole('button',{name:'Update published card'}).click();
+     await roomCard.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Cancel');
+     assert.notEqual((await page.evaluate(()=>window.qaRecords())).shared['art:E01-S01:l02'].text,'Updated public location description.');
+     await roomCard.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Save & publish');
      let cardState=await page.evaluate(()=>window.qaRecords());
      assert.equal(cardState.shared['art:E01-S01:l02'].text,'Updated public location description.');
      assert.equal(cardState.private['note:material:location:l02'],'SECRET location detail');
+     await roomCard.getByRole('button',{name:'Revert to original'}).click();await chooseConfirmation('Revert & publish');
+     assert.equal((await page.evaluate(()=>window.qaRecords())).shared['art:E01-S01:l02'].text,roomOriginal);
+     assert(await roomCard.getByRole('button',{name:'Revert to original'}).isDisabled());
      const npcCard=material.locator('[data-npc-id="N01"]');
      await npcCard.getByRole('textbox',{name:'Description'}).fill('Updated public character description.');
-     await npcCard.getByRole('button',{name:'Save card draft'}).click();
+     await npcCard.getByRole('button',{name:'Save',exact:true}).click();
      await npcCard.getByRole('button',{name:'GM notes: Agent Example'}).click();
      dialog=page.locator('dialog.execution-dialog');
      assert((await dialog.getByRole('textbox',{name:'GM-only information'}).inputValue()).includes('SECRET NPC background'));
@@ -206,20 +238,23 @@ try{
      assert.equal(cardState.shared['npc-profile:N01'].text,'Updated public character description.');
      assert.equal(cardState.private['note:material:npc-profile:N01'],'SECRET revised NPC background');
      await npcCard.getByRole('textbox',{name:'Description'}).fill('A revised public character description.');
-     await npcCard.getByRole('button',{name:'Update published card'}).click();
+     await npcCard.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Save & publish');
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['npc-profile:N01'].text,'A revised public character description.');
+     await npcCard.getByRole('button',{name:'Revert to original'}).click();await chooseConfirmation('Revert & publish');
+     assert.equal((await page.evaluate(()=>window.qaRecords())).shared['npc-profile:N01'].text,'A New Republic officer.');
+     assert(await npcCard.getByRole('button',{name:'Revert to original'}).isDisabled());
      assert(!JSON.stringify(cardState.shared).includes('SECRET'));
      await text.locator('textarea').fill('Briefing approved for players.');
-     await text.getByRole('button',{name:'Save draft',exact:true}).click();
+     await text.getByRole('button',{name:'Save',exact:true}).click();
      assert(!('E01-S01' in (await page.evaluate(()=>window.qaRecords())).shared));
      const publish=text.getByRole('switch',{name:'Publish Scene read-aloud'});
      await publish.click();
      assert.equal(await publish.getAttribute('aria-checked'),'true');
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['E01-S01'].text,'Briefing approved for players.');
      await text.locator('textarea').fill('Revised briefing.');
-     await text.getByRole('button',{name:'Save draft',exact:true}).click();
+     await text.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Cancel');
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['E01-S01'].text,'Briefing approved for players.');
-     await text.getByRole('button',{name:'Update published text',exact:true}).click();
+     await text.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Save & publish');
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['E01-S01'].text,'Revised briefing.');
      // Scene task controls were intentionally removed in 745f974.
      assert.equal(await page.getByRole('button',{name:'Recovery contract',exact:true}).count(),0);
@@ -233,7 +268,7 @@ try{
      assert.equal(await moduleText.locator('textarea').inputValue(),'Revised briefing.');
      const modulePublish=moduleText.getByRole('switch',{name:'Publish Scene read-aloud'});
      assert.equal(await modulePublish.getAttribute('aria-checked'),'true');
-     await modulePublish.click();
+     await modulePublish.click();await chooseConfirmation('Unpublish');
      assert.equal(await modulePublish.getAttribute('aria-checked'),'false');
      assert(!('E01-S01' in (await page.evaluate(()=>window.qaRecords())).shared));
      const tower=module.locator('.module-chapter').nth(2);

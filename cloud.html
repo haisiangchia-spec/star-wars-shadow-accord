@@ -24,6 +24,7 @@
 
 .journal-card-open{display:flex;width:100%;text-align:left;border:0;background:none;margin:0;padding:3px;align-items:flex-start;gap:10px;font:inherit;color:var(--ink);white-space:normal}.journal-card-open:hover{color:var(--ink);background:#e9dfcc55}.journal-card-art{display:block;flex:0 0 90px;max-width:90px}.journal-card-art img{display:block;max-width:100%;max-height:100px;object-fit:contain}.journal-card-copy{display:block;text-align:left}.journal-card-copy strong,.journal-card-summary{display:block}.journal-card-summary{margin:3px 0;font-size:15px;line-height:1.45}.scene-material-cards .journal-card{margin:7px 0}.scene-material-cards .publication-switch{margin-left:8px}.execution-dialog .gm-private textarea,.execution-dialog .player-publication textarea{width:100%;resize:vertical}.scene-gm-notes textarea{min-height:120px}
 .scene-material-cards .journal-card{padding:10px}.scene-card-header{display:flex;gap:10px;align-items:center;min-width:0}.scene-card-header .scene-card-art{flex:0 0 76px;max-width:76px;margin:0;min-height:0;padding:0}.scene-card-header .scene-card-art img{display:block;max-width:100%;max-height:94px;object-fit:contain}.scene-card-header .scene-card-title{flex:1;min-width:0;margin:0}.scene-card-title input{font-weight:700;width:100%;min-width:0}.scene-location-card .scene-card-header{display:flex;flex-direction:column;align-items:stretch;gap:6px}.scene-location-card .scene-card-header .scene-card-art{width:100%;max-width:none;flex:none;aspect-ratio:auto}.scene-location-card .scene-card-header .scene-card-art img{width:100%;height:auto;max-height:none;object-fit:contain}.scene-location-card .scene-card-title{width:100%}.scene-card-title input,.scene-material-fields textarea{display:block;margin:4px 0}.scene-material-cards .gm-notes-action{flex:none;margin:0}.scene-material-fields label{display:block}.scene-material-fields textarea{width:100%;resize:vertical;min-height:75px}.scene-material-cards .publication-actions{margin-top:5px;flex-wrap:wrap;align-items:center}.scene-material-cards .publication-switch{margin-left:0}.scene-material-cards .card-save-status:empty{display:none}
+.confirmation-dialog{max-width:440px;width:calc(100% - 28px)}.confirmation-dialog .confirmation-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:16px}.confirmation-dialog .confirmation-actions button{min-height:44px;margin:0}.confirmation-dialog .confirm-action{background:var(--rust);color:#fff;border-color:var(--rust)}.confirmation-dialog p{margin:12px 0;line-height:1.5}
 </style></head><body><h1>The Shadow Accord</h1><div class="header-meta"><small>Campaign companion</small><a href="index.html">Offline GM workspace</a></div><div id="status" role="status"></div><main id="app"></main><script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 import {groups,actions,rating,attribute,roll,resistance,normalize,stressChange,enteredResult,resistanceCost} from './rules.mjs';
@@ -198,27 +199,73 @@ function sceneNarrativeBlocks(value){return String(value||'').split(/\n\s*\n/).f
 const episodePlayerBriefings={E01:"You are the crew of the Wayward Hound, an independently operated Cerberus-class ship working the frontier. The Hound is both your livelihood and your home: its bridge is where you plot your next job, its common room is where you share meals and argue over decisions, and its engineering compartment keeps you flying between settlements far from dependable support.\n\nEach of you brings something different to the crew. Someone must get the ship safely to its destination, someone must keep its systems working, and someone must deal with clients, local authorities and the dangers encountered away from the ship. These responsibilities are shared according to your individual talents; your backgrounds may differ, but you depend on one another to get paid and return alive.\n\nYou already know one another as fellow crewmates. You have agreed to work together, share the responsibilities of maintaining the Hound and rely on each other when a job becomes dangerous. That does not mean you always agree, or that every private ambition or past experience is common knowledge. The particular friendships, loyalties, rivalries and obligations between you are established by your characters' shared backstories.\n\nThe Wayward Hound has arrived at Adelphi Base, a New Republic outpost supporting operations along the frontier. You are looking for your next contract, a chance to replenish supplies and opportunities to make useful contacts. Whatever brought each of you aboard, you now face the same practical question: how will you make a living together in this unsettled part of the galaxy?"};
 const episodeCrawls={E01:"Five years have passed since the Battle of Endor. Although the New Republic has liberated many former Imperial territories, its authority remains uneven across the frontier. Abandoned military installations, disputed salvage claims and isolated settlements are commonplace.\n\nCivilian recovery crews operate in the gaps left by the retreating Empire. Their work ranges from retrieving lost equipment to investigating abandoned facilities and transporting essential supplies."};
 function materialPanel(title){const p=E('div');p.className='material-card';p.append(E('h4',title));return p}
+function publicationConfirm(title,message,action){
+ return new Promise(resolve=>{
+  hideHelp();const d=E('dialog');d.className='execution-dialog confirmation-dialog';d.setAttribute('aria-label',title);
+  const bar=E('div');bar.className='module-reader-bar';bar.append(E('strong',title));
+  const body=E('div'),actions=E('div');actions.className='confirmation-actions';
+  const cancel=E('button','Cancel'),ok=E('button',action);cancel.type=ok.type='button';ok.className='confirm-action';
+  let accepted=false;cancel.onclick=()=>d.close();ok.onclick=()=>{accepted=true;d.close()};
+  actions.append(cancel,ok);body.append(E('p',message),actions);d.append(bar,body);
+  d.addEventListener('close',()=>{d.remove();resolve(accepted)},{once:true});document.body.append(d);d.showModal();cancel.focus()
+ })
+}
+function publicationEditor(ep,sc,opts){
+ const {title,txt,controls,message,original}=opts,fields=[title,txt];
+ let baseline,previousPublic,legacySummary='',loaded=false,revision=0;
+ const dirty=()=>txt.dataset.dirty==='true';txt.dataset.dirty='false';
+ const normalize=opts.normalize||((v)=>v);
+ const body=()=>opts.body({title:title.value.trim(),text:txt.value.trim(),summary:legacySummary});
+ const sameOriginal=v=>!v||(String(v.title||'').trim()===String(original.title||'').trim()&&String(v.text||'').trim()===String(original.text||'').trim());
+ const sync=()=>{saveButton.disabled=!loaded;revert.disabled=!loaded||(sameOriginal(body())&&sameOriginal(baseline)&&sameOriginal(previousPublic))};
+ for(const f of fields){f.disabled=true;f.oninput=()=>{txt.dataset.dirty='true';message.textContent='Unsaved changes';sync()}}
+ const publicRecord=opts.getPublic||opts.getPublished;
+ const validate=v=>{if(!v.title||!v.text)throw Error('Enter a player-visible title and text');return v};
+ const persist=async(value,expectedDraft)=>{
+  if(JSON.stringify(await get('gm_records',opts.draftKey))!==JSON.stringify(expectedDraft))throw Error('Material changed elsewhere. Reopen before saving.');
+  await put('gm_records',opts.draftKey,value);baseline=value
+ };
+ async function save(restore=false){
+  if(!loaded)throw Error('Material is still loading');
+  const published=await publicRecord(),value=restore?opts.body({title:original.title,text:original.text,summary:legacySummary}):body();
+  if(published){if(!restore)validate(value);const confirmed=await publicationConfirm(restore?'Revert published material?':'Save published material?',restore?'Restore the original title and text and update the version visible to players?':'Save these changes and immediately update the version visible to players?',restore?'Revert & publish':'Save & publish');if(!confirmed)return}
+  if(JSON.stringify(await publicRecord())!==JSON.stringify(published))throw Error('Publication changed elsewhere. Reopen before saving.');
+  await persist(value,baseline);
+  if(published){try{await opts.update(value)}catch(e){message.textContent='Draft saved; publication update failed';throw e}previousPublic=value}
+  if(restore){title.value=value.title;txt.value=value.text;legacySummary=value.summary||''}
+  txt.dataset.dirty=String(JSON.stringify(body())!==JSON.stringify(value));
+  message.textContent=published?'Published':restore?'Original restored':'Draft saved';
+  markActivity(ep,sc,opts.label+(restore?' reverted':published?' updated':' draft saved'));sync();refreshExecutionViews()
+ }
+ const saveButton=iconButton('Save','save',()=>save(false));
+ const revert=iconButton('Revert to original','refresh',()=>save(true));const clickRevert=revert.onclick;revert.onclick=async()=>{await clickRevert();sync()};
+ const load=async()=>{
+  const seq=++revision;const [released,publicValue,draft]=await Promise.all([opts.getPublished(),publicRecord(),get('gm_records',opts.draftKey)]);
+  if(seq!==revision)return released;
+  const current=publicValue?normalize(publicValue):undefined;previousPublic=current;
+  if(!dirty()){baseline=draft;const v=normalize(draft||current||original);title.value=v.title;txt.value=v.text||'';legacySummary=v.summary||''}
+  if(!loaded)message.textContent='';loaded=true;for(const f of fields)f.disabled=false;sync();return released
+ };
+ publicationSwitch(controls,opts.switchLabel||'Publish '+opts.label,load,async on=>{
+  if(!loaded)throw Error('Material is still loading');
+  if(on){const value=validate(body());await persist(value,baseline);await opts.publish(value);previousPublic=value;txt.dataset.dirty=String(JSON.stringify(body())!==JSON.stringify(value));message.textContent='Published';markActivity(ep,sc,opts.label+' published')}
+  else{if(!await publicationConfirm('Unpublish material?',opts.withdrawMessage||'Remove this material from player view? Players may already have read it.','Unpublish'))return;await opts.withdraw();if(!dirty())message.textContent='Unpublished';markActivity(ep,sc,opts.label+' unpublished')}
+  sync();refreshExecutionViews()
+ });
+ controls.append(saveButton,...(opts.afterSave?[opts.afterSave]:[]),revert);sync()
+}
 function publicationText(ep,sc,kind){
  const id=kind==='crawl'?'crawl:'+ep.id:sc?.id||'episode-brief:'+ep.id;
- const key='draft:'+id, label=kind==='crawl'?'Opening crawl':sc?'Scene read-aloud':'Player Briefing';
+ const key='draft:'+id,label=kind==='crawl'?'Opening crawl':sc?'Scene read-aloud':'Player Briefing';
  const box=materialPanel(label);
  const fallback=kind==='crawl'?(episodeCrawls[ep.id]||ep.playerCrawl||''):(sc?.player??(ep.id==='E01'?episodePlayerBriefings[ep.id]:(ep.playerBriefing||'')));
- const title=I(box,'Player-visible title','text',kind==='crawl'?ep.title:sc?.title||ep.title);
- const txt=T(box,fallback);txt.rows=kind==='crawl'?6:(sc||ep.id==='E01'?12:5);txt.dataset.dirty='false';title.disabled=txt.disabled=true;
+ const original={title:sc?.title||ep.title,text:fallback};
+ const title=I(box,'Player-visible title','text',original.title);
+ const txt=T(box,fallback);txt.rows=kind==='crawl'?6:(sc||ep.id==='E01'?12:5);
  const controls=E('div');controls.className='publication-actions';box.append(controls);
- const buttons=[];
  const message=E('small','Loading saved draft…');message.setAttribute('role','status');box.append(message);
- function body(){return {kind:kind==='crawl'?'crawl':sc?'scene':'episode',episode:ep.id,order:sc?ep.scenes.indexOf(sc)+1:0,title:title.value.trim(),text:txt.value.trim()}}
- const mark=()=>{txt.dataset.dirty='true';message.textContent='Unsaved draft — not visible to players'};
- title.oninput=txt.oninput=mark;
- buttons.push(B('Save draft',async()=>{await put('gm_records',key,body());txt.dataset.dirty='false';message.textContent='Draft saved privately';markActivity(ep,sc,label+' draft saved')}));
- const publish=async()=>{const value=body();if(!value.title||!value.text)throw Error('Enter player-safe title and text');await put('gm_records',key,value);await put('reveals',id,releaseStamp(value),{recipient:null});txt.dataset.dirty='false';message.textContent='Published';markActivity(ep,sc,label+' published');refreshExecutionViews()};
- const toggle=publicationSwitch(controls,'Publish '+label,async()=>{if(title.disabled)return false;return get('reveals',id)},async on=>{if(title.disabled)throw Error('Material is still loading');if(on){await publish()}else if(confirm('Withdraw from player view? Players may already have read it.')){await removeReveal(id);message.textContent='Unpublished; draft retained';markActivity(ep,sc,label+' unpublished');refreshExecutionViews()}});
- const update=B('Update published '+(kind==='crawl'?'crawl':'text'),async()=>{if(!await get('reveals',id))throw Error('Publish first');await publish()});
- const refresh=toggle.executionRefresh;toggle.executionRefresh=async()=>{const on=await refresh();update.hidden=!on;return on};update.hidden=true;buttons.push(update);
- buttons.push(B('Restore prepared text',()=>{txt.value=fallback;mark()}));
- for(const b of buttons){b.disabled=true;controls.append(b)}
- Promise.all([get('gm_records',key),get('reveals',id)]).then(([draft,published])=>{const value=draft||published;if(value){title.value=value.title||title.value;txt.value=value.text??fallback}title.disabled=txt.disabled=false;for(const b of buttons)b.disabled=false;message.textContent='';toggle.executionRefresh().catch(e=>message.textContent=e.message)}).catch(e=>message.textContent='Unable to load saved material: '+e.message);
+ const write=value=>put('reveals',id,releaseStamp(value),{recipient:null});
+ publicationEditor(ep,sc,{title,txt,controls,message,original,label,draftKey:key,getPublished:()=>get('reveals',id),body:v=>({kind:kind==='crawl'?'crawl':sc?'scene':'episode',episode:ep.id,order:sc?ep.scenes.indexOf(sc)+1:0,title:v.title,text:v.text}),publish:write,update:write,withdraw:()=>removeReveal(id)});
  return box
 }
 function npcProfileId(id){return 'npc-profile:'+id}
@@ -275,28 +322,7 @@ function sceneMaterialCard(parent,ep,sc,opts){
  const descriptionLabel=E('label','Description');const txt=T(descriptionLabel,'');txt.rows=4;txt.setAttribute('aria-label','Description');fields.append(descriptionLabel);
  const controls=E('div');controls.className='publication-actions';card.append(controls);
  const message=E('small');message.className='card-save-status';message.setAttribute('role','status');card.append(message);
- const inputs=[title,txt];let baseline,legacySummary='',loaded=false,revision=0;
- const dirty=()=>txt.dataset.dirty==='true';txt.dataset.dirty='false';for(const field of inputs){field.disabled=true;field.oninput=()=>{txt.dataset.dirty='true';message.textContent='Unsaved changes'}}
- const payload=()=>opts.public({title:title.value,summary:legacySummary,text:txt.value});
- const save=async()=>{
-  if(!loaded)throw Error('Card is still loading');
-  const value=payload(),latest=await get('gm_records',opts.draftKey);
-  if(JSON.stringify(latest)!==JSON.stringify(baseline))throw Error('Card changed elsewhere. Reopen before saving.');
-  await put('gm_records',opts.draftKey,value);baseline=value;txt.dataset.dirty=String(JSON.stringify(payload())!==JSON.stringify(value));message.textContent='Draft saved';return value
- };
- const saveButton=iconButton('Save card draft','save',async()=>{await save();refreshExecutionViews()});saveButton.disabled=true;
- const update= B('Update published card',async()=>{validCard(payload());const value=await save();await opts.update(value);message.textContent='Published card updated';markActivity(ep,sc,value.title+' updated');refreshExecutionViews()});update.hidden=true;update.disabled=true;
- const load=async()=>{
-  const seq=++revision;const [released,value,draft]=await Promise.all([opts.isPublished(),opts.load(),get('gm_records',opts.draftKey)]);
-  if(seq!==revision)return released;
-  if(!dirty()){baseline=draft;title.value=value.title;legacySummary=value.summary||'';txt.value=value.text||''}
-  loaded=true;for(const field of inputs)field.disabled=false;saveButton.disabled=update.disabled=false;update.hidden=!released;return released
- };
- publicationSwitch(controls,opts.label,load,async on=>{
-  if(on){validCard(payload());const value=await save();await opts.publish(value);message.textContent='Published'}else{await opts.withdraw();if(!dirty())message.textContent=''}
-  markActivity(ep,sc,(title.value||opts.title)+(on?' published':' unpublished'));refreshExecutionViews()
- });
- controls.append(saveButton,gm,update);return card
+ publicationEditor(ep,sc,{title,txt,controls,message,original:opts.original,label:opts.title,switchLabel:opts.label,draftKey:opts.draftKey,getPublished:opts.isPublished,getPublic:opts.getPublic,normalize:opts.normalize,body:opts.public,publish:opts.publish,update:opts.update,withdraw:opts.withdraw,withdrawMessage:opts.withdrawMessage,afterSave:gm});return card
 }
 function publicationImage(parent,ep,sc){
  for(const id of sceneLocationIds(sc)){
@@ -305,14 +331,14 @@ function publicationImage(parent,ep,sc){
   const published=async()=>(await matching())[0]?.body;
   const write=async(key,v,old={})=>put('reveals',key,releaseStamp({...v,episode:old.episode||ep.id,order:old.order??ep.scenes.indexOf(sc)+1}),{recipient:null});
   const update=async v=>{const items=await matching();if(!items.length)throw Error('Publish this location first');for(const {key,body} of items)await write(key,v,body)};
-  sceneMaterialCard(parent,ep,sc,{id,dataKey:'locationId',className:'scene-location-card',title:details.title,label:'Publish '+details.title,load:async()=>locationProfile(id,await published()),isPublished:published,art:()=>illustration(id,details.title,'compact'),public:v=>publicLocation(id,v),draftKey:locationDraftKey(id),privateKey:'note:material:location:'+id,prepared:locationNotesPrepared(id),update,publish:v=>write(keys[0],v),withdraw:async()=>{for(const {key} of await matching())await removeReveal(key)}})
+  sceneMaterialCard(parent,ep,sc,{id,dataKey:'locationId',className:'scene-location-card',title:details.title,label:'Publish '+details.title,original:publicLocation(id,details),normalize:v=>publicLocation(id,v.locationProfile?v:withIllustrationDetails(v)),isPublished:published,art:()=>illustration(id,details.title,'compact'),public:v=>publicLocation(id,v),draftKey:locationDraftKey(id),privateKey:'note:material:location:'+id,prepared:locationNotesPrepared(id),update,publish:v=>write(keys[0],v),withdraw:async()=>{for(const {key} of await matching())await removeReveal(key)}})
  }
 }
 function sceneCharacterRelease(parent,ep,sc){
  for(const id of sceneNpcIds(sc)){
   const n=(pack.npcs||[]).find(x=>x.id===id);if(!n)continue;
   const key='npc-link:'+sc.id+':'+id,profileKey=npcProfileId(id);
-  sceneMaterialCard(parent,ep,sc,{id,dataKey:'npcId',className:'scene-character-card',title:n.title,label:'Publish introduction: '+n.title,load:()=>npcProfile(n),isPublished:()=>get('reveals',key),art:()=>npcPortrait(id,n.title,'compact'),public:v=>publicNpc(n,v),draftKey:'draft:'+profileKey,privateKey:'note:material:'+profileKey,prepared:[n.gm,n.role].filter(Boolean).join('\n\n'),update:async v=>{if(!await get('reveals',key))throw Error('Publish this character from the scene first');await put('reveals',profileKey,releaseStamp(v),{recipient:null})},publish:async v=>{await put('reveals',profileKey,releaseStamp(v),{recipient:null});await put('reveals',key,releaseStamp({kind:'npc-link',npcId:id,episode:ep.id,order:ep.scenes.indexOf(sc)+1,title:v.title,text:''}),{recipient:null})},withdraw:async()=>{if(confirm('Remove this scene link? The known character remains in the Journal.'))await removeReveal(key)}})
+  sceneMaterialCard(parent,ep,sc,{id,dataKey:'npcId',className:'scene-character-card',title:n.title,label:'Publish introduction: '+n.title,original:{title:n.title,text:npcPrepared(n)},normalize:v=>publicNpc(n,v),getPublic:()=>get('reveals',profileKey),isPublished:()=>get('reveals',key),art:()=>npcPortrait(id,n.title,'compact'),public:v=>publicNpc(n,v),draftKey:'draft:'+profileKey,privateKey:'note:material:'+profileKey,prepared:[n.gm,n.role].filter(Boolean).join('\n\n'),update:async v=>{if(!await get('reveals',profileKey))throw Error('Publish this character from a scene first');await put('reveals',profileKey,releaseStamp(v),{recipient:null})},publish:async v=>{await put('reveals',profileKey,releaseStamp(v),{recipient:null});await put('reveals',key,releaseStamp({kind:'npc-link',npcId:id,episode:ep.id,order:ep.scenes.indexOf(sc)+1,title:v.title,text:''}),{recipient:null})},withdrawMessage:'Remove this character from the scene? Players will still know this character in the Journal.',withdraw:()=>removeReveal(key)})
  }
 }
 function playerMaterial(ep,sc){
