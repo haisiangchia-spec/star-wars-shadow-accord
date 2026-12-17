@@ -34,6 +34,8 @@ get=async(t,id)=>(t==='reveals'?shared:records).get(id);
 put=async(t,id,body)=>(t==='reveals'?shared:records).set(id,structuredClone(body));
 removeReveal=async id=>shared.delete(id);
 window.qaRecords=()=>({private:Object.fromEntries(records),shared:Object.fromEntries(shared)});
+window.qaJournal=()=>journalPlayerEntries([...shared].map(([id,body])=>({id,body})),[],[]);
+shared.set('art:episode:E01',{kind:'illustration',title:'Adelphi',illustrationId:'l01',episode:'E01',order:0,text:''});
 db={from(t){return {select(){return this},eq(){return Promise.resolve({data:[{campaign_id:'fixture-campaign',role:'gm'}]})},in(){return Promise.resolve({data:[{id:'fixture-campaign',title:'The Last Directive'}]})}}}};
 user={id:'fixture-gm'};
 gm=async function(){
@@ -62,7 +64,7 @@ try{
    await page.route('**/*',async route=>{
      const u=new URL(route.request().url());
      if(u.href===base){return route.fulfill({contentType:'text/html',body:html})}
-     if(u.pathname.endsWith('/rules.mjs')||u.pathname.endsWith('/concepts.mjs')){
+     if(u.pathname.endsWith('/rules.mjs')||u.pathname.endsWith('/concepts.mjs')||u.pathname.endsWith('/locations.mjs')){
        return route.fulfill({contentType:'text/javascript',body:await readFile(u.pathname.split('/').pop(),'utf8')});
      }
      if(u.hostname==='cdn.jsdelivr.net'&&u.pathname.includes('supabase-js')){
@@ -102,7 +104,30 @@ try{
      await page.locator('.scene-nav select').selectOption('0');
      const scene=page.locator('.story-guide .shared-scene');
      const material=scene.locator('.player-publication');
-     const text=material.locator('.material-card').last();
+     const text=material.locator('.material-card').filter({has:page.getByRole('heading',{name:'Scene read-aloud',exact:true})});
+     assert.equal(await material.locator('.scene-location-card').count(),2);
+     assert.equal(await material.locator('.scene-locations select').count(),0);
+     assert.equal(await page.locator('.episode-header .scene-location-card').count(),0);
+     const baseCard=material.locator('[data-location-id="l01"]'),roomCard=material.locator('[data-location-id="l02"]');
+     assert.equal(await baseCard.locator('strong').innerText(),'Adelphi Base');
+     assert.equal(await roomCard.locator('strong').innerText(),'Adelphi briefing room');
+     assert((await roomCard.locator('.journal-card-copy p').innerText()).includes('holographic planning table'));
+     const baseSwitch=baseCard.getByRole('switch'),roomSwitch=roomCard.getByRole('switch');
+     await baseSwitch.waitFor();
+     assert.equal(await baseSwitch.getAttribute('aria-checked'),'true');
+     await roomSwitch.click();
+     let locationState=(await page.evaluate(()=>window.qaRecords())).shared;
+     assert(locationState['art:episode:E01']);
+     assert.equal(locationState['art:E01-S01:l02'].title,'Adelphi briefing room');
+     assert(locationState['art:E01-S01:l02'].text.length>40);
+     await baseSwitch.click();
+     locationState=(await page.evaluate(()=>window.qaRecords())).shared;
+     assert(!locationState['art:episode:E01']);
+     assert(locationState['art:E01-S01:l02']);
+     assert((await page.evaluate(()=>window.qaJournal())).some(x=>x.id==='art:l02'&&x.text.length>40));
+     await roomSwitch.click();
+     assert(!(await page.evaluate(()=>window.qaJournal())).some(x=>x.id==='art:l02'));
+     await roomSwitch.click();
      await text.locator('textarea').fill('Briefing approved for players.');
      await text.getByRole('button',{name:'Save draft',exact:true}).click();
      assert(!('E01-S01' in (await page.evaluate(()=>window.qaRecords())).shared));
@@ -127,7 +152,7 @@ try{
      const chapter=module.locator('.module-chapter').first();
      assert.equal(await module.locator('.shared-scene').count(),3);
      assert.deepEqual(await chapter.locator('.gm-private > p').allTextContents(),await scene.locator('.gm-private > p').allTextContents());
-     const moduleText=chapter.locator('.player-publication .material-card').last();
+     const moduleText=chapter.locator('.player-publication .material-card').filter({has:page.getByRole('heading',{name:'Scene read-aloud',exact:true})});
      await moduleText.locator('textarea').waitFor();
      assert.equal(await moduleText.locator('textarea').inputValue(),'Revised briefing.');
      const modulePublish=moduleText.getByRole('switch',{name:'Publish Scene read-aloud'});
@@ -145,6 +170,7 @@ try{
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['clock:E01-C02'].text,'2/4');
      await module.getByRole('button',{name:'Close module'}).click();
      await page.locator('.scene-nav select').selectOption('2');
+     assert.deepEqual(await page.locator('.story-guide .scene-location-card').evaluateAll(cards=>cards.map(c=>c.dataset.locationId)),['l03']);
      await page.getByRole('button',{name:'Edit Recover encrypted archive (4)',exact:true}).click();
      dialog=page.locator('dialog.execution-dialog');
      await dialog.getByRole('button',{name:'+2',exact:true}).click();

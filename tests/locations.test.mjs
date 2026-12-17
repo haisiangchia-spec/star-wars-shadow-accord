@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
+import {illustrations,sceneLocationIds,locationRevealKeys,withIllustrationDetails} from '../locations.mjs';
+
+test('every illustrated subject has a short public-facing description and image',()=>{
+ for(const [id,[title,text]] of Object.entries(illustrations)){
+  assert(title.length>0&&text.length>50&&text.length<190,id);
+  assert(existsSync(new URL('../assets/illustrations/'+id+'.webp',import.meta.url)),id);
+ }
+});
+test('scene locations are curated; multiple cards, empty scenes and no overview',()=>{
+ assert.deepEqual(sceneLocationIds({id:'E01-S01'}),['l01','l02']);
+ assert.deepEqual(sceneLocationIds({id:'E01-S05'}),['l04']);
+ assert.deepEqual(sceneLocationIds({id:'E02-S02'}),['l06','l07']);
+ assert.deepEqual(sceneLocationIds({id:'E02-S05'}),[]);
+ assert.deepEqual(sceneLocationIds({id:'E07-S01'}),[]);
+ assert.deepEqual(sceneLocationIds(null),[]);
+});
+test('private explicit scene assignments override defaults; only valid location IDs',()=>{
+ assert.deepEqual(sceneLocationIds({id:'E01-S01',locationIllustrationIds:['in01','in01','h02','sh01','unknown']}),['in01','h02']);
+ assert.deepEqual(sceneLocationIds({id:'E01-S01',locationIllustrationIds:[]}),[]);
+});
+test('one independent reveal key per scene/location with backward compatible matching',()=>{
+ const scene={id:'E01-S01'},ep={id:'E01',scenes:[scene]};
+ assert.deepEqual(locationRevealKeys(ep,scene,'l01'),['art:E01-S01:l01','art:E01-S01','art:episode:E01']);
+ assert.deepEqual(locationRevealKeys(ep,scene,'l02'),['art:E01-S01:l02','art:E01-S01']);
+});
+test('legacy released art gains its actual location title and description; custom copy preserved',()=>{
+ const body=withIllustrationDetails({illustrationId:'l03',title:'Arrival',text:''});
+ assert.equal(body.title,'Karthos depot');
+ assert(body.text.includes('canyons'));
+ assert.equal(withIllustrationDetails({illustrationId:'l03',text:'Custom clue'}).text,'Custom clue');
+});
