@@ -86,6 +86,12 @@ try{
    const ordering=await page.locator('.episode-header, .scene-nav, .story-guide').evaluateAll(els=>els.map(e=>e.className.split(' ')[0]));
    assert.deepEqual(ordering,['episode-header','scene-nav','story-guide']);
    assert.equal(await page.getByText('All scenes — routes and branching options',{exact:true}).count(),0);
+   const overview=page.locator('.episode-header .episode-overview-content');
+   assert.equal(await page.locator('.episode-header summary').filter({hasText:/^Previously$/}).count(),0);
+   assert.equal(await overview.locator('.player-publication h4').innerText(),'Player Briefing');
+   assert.equal(await overview.locator('.episode-gm-notes h4').innerText(),'GM Notes');
+   assert.deepEqual(await overview.locator(':scope > div').evaluateAll(els=>els.slice(0,2).map(el=>el.className)),['player-publication','gm-private episode-gm-notes']);
+
    const m=await page.evaluate(()=>{
      const rect=el=>{const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height,left:r.left,right:r.right}};
      return {buttons:[...document.querySelectorAll('.console-controls>button')].map(rect),scene:[...document.querySelectorAll('.scene-nav>button,.scene-nav select')].map(rect),overflow:document.documentElement.scrollWidth>innerWidth};
@@ -101,6 +107,23 @@ try{
    await page.locator('.scene-nav>button').last().click();
    assert.equal(await page.locator('.scene-nav select').inputValue(),'1');
    if(width===375){
+     const gmNotes=overview.getByRole('textbox',{name:'GM Notes'});
+     await gmNotes.waitFor();
+     assert.equal(await gmNotes.inputValue(),'SECRET GM overview');
+     await gmNotes.fill('SECRET GM overview\n\nSECRET personal addition');
+     await overview.getByRole('button',{name:'Save GM notes'}).click();
+     assert.equal((await page.evaluate(()=>window.qaRecords())).private['note:episode:E01'],'SECRET GM overview\n\nSECRET personal addition');
+     assert(!('note:episode:E01' in (await page.evaluate(()=>window.qaRecords())).shared));
+     await page.getByRole('button',{name:'Read full episode narrative',exact:true}).click();
+     const overviewModule=page.locator('dialog.module-dialog');
+     assert.equal(await overviewModule.locator('summary').filter({hasText:/^Previously$/}).count(),0);
+     const moduleNotes=overviewModule.locator('.episode-overview-content').getByRole('textbox',{name:'GM Notes'});
+     await moduleNotes.waitFor();
+     assert.equal(await moduleNotes.inputValue(),'SECRET GM overview\n\nSECRET personal addition');
+     await moduleNotes.fill('SECRET edited in full module');
+     await overviewModule.getByRole('button',{name:'Save GM notes'}).click();
+     await overviewModule.getByRole('button',{name:'Close module'}).click();
+     assert.equal(await gmNotes.inputValue(),'SECRET edited in full module');
      await page.locator('.scene-nav select').selectOption('0');
      const scene=page.locator('.story-guide .shared-scene');
      const material=scene.locator('.player-publication');
