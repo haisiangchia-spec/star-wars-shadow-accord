@@ -122,7 +122,7 @@ try{
      await moduleNotes.waitFor();
      assert.equal(await moduleNotes.inputValue(),'SECRET GM overview\n\nSECRET personal addition');
      await moduleNotes.fill('SECRET edited in full module');
-     await overviewModule.getByRole('button',{name:'Save GM notes'}).click();
+     await overviewModule.locator('.episode-overview-content').getByRole('button',{name:'Save GM notes'}).click();
      await overviewModule.getByRole('button',{name:'Close module'}).click();
      assert.equal(await gmNotes.inputValue(),'SECRET edited in full module');
      await page.locator('.scene-nav select').selectOption('0');
