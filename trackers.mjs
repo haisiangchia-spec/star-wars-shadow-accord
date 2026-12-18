@@ -68,3 +68,30 @@ export function trackerContentChanged(value,original){
 export function restoreTrackerContent(current,original){
  return {...current,title:original.title,description:original.description,rules:original.rules.map(r=>({...r,...(r.effects?{effects:r.effects.map(e=>({...e}))}:{})}))};
 }
+
+/** Prepared incoming shifts; repeated scene references to one rule count once. */
+export function trackerShiftIndex(pack,rows=[]){
+ const records=new Map(rows.map(x=>[x.id,x.body])),index=new Map(),specs=new Map();
+ const add=(key,entry)=>{if(!index.has(key))index.set(key,[]);const list=index.get(key);if(!list.some(x=>x.id===entry.id))list.push(entry)};
+ const sceneRef=(ep,sc)=>sc?sc.id+' · '+sc.title:ep.id+' · Episode resolution';
+ for(const c of pack.factions||[])specs.set('campaign:'+c.id,{...c,reference:'Campaign clock'});
+ for(const c of pack.personalClocks||[])specs.set('personal:'+c.id,{...c,reference:'Personal quest'});
+ for(const ep of pack.episodes||[]){
+  for(const c of ep.clocks||[])specs.set('scene:'+c.id,{...c,reference:ep.id+' · '+ep.title});
+  for(const sc of ep.scenes||[]){
+   for(const c of sc.clocks||[])specs.set('scene:'+c.id,{...c,reference:sceneRef(ep,sc)});
+   for(const [i,r] of (sc.consequences||[]).entries())if(r.clock&&Number.isInteger(r.delta)&&r.delta!==0){const id='resolution-action:'+ep.id+':'+sc.id+':rule:'+i;add('scene:'+r.clock,{id,reference:sceneRef(ep,sc),reason:r.condition||r.label,delta:r.delta,applied:records.has(id)})}
+  }
+  for(const r of (pack.episodeResolution||[]).find(x=>x.id===ep.id)?.checks||[])if(r.target&&Number.isInteger(r.delta)&&r.delta!==0){const id='resolution-action:'+ep.id+':'+r.id;const refs=(r.scenes||[]).map(id=>sceneRef(ep,ep.scenes.find(x=>x.id===id)));add('campaign:'+r.target,{id,reference:refs.join(' / ')||sceneRef(ep,null),reason:r.condition||r.label,delta:r.delta,applied:records.has(id)})}
+ }
+ for(const [id,r] of records)if(id.startsWith('resolution-rule:')&&['scene','campaign','faction','personal'].includes(r.kind)&&Number.isInteger(r.delta)&&r.delta!==0){
+  const action=id.replace('resolution-rule:','resolution-action:'),ep=pack.episodes?.find(e=>e.id===id.split(':')[1]),sc=ep?.scenes?.find(s=>s.id===r.scene);
+  add(r.kind+':'+r.target,{id:action,reference:ep?sceneRef(ep,sc):r.scene||'Episode resolution',reason:r.condition||r.label,delta:r.delta,applied:records.has(action)});
+ }
+ for(const [key,spec] of specs){const cfg=records.get('tracker-config:'+key)||spec;for(const r of cfg.rules||[])for(const e of r.effects||[]){if(!e.target||e.target.startsWith('relationship:'))continue;const id='clock-effect:'+key+':'+r.id+':'+e.target;add(e.target,{id,reference:spec.reference,reason:(cfg.title||spec.title)+' · '+r.text,delta:e.delta||0,action:e.action,unfinished:e.unfinished,applied:records.has(id)});}}
+ return {index,history:key=>records.get('tracker-shifts:'+key)||[]};
+}
+export function trackerShiftCoverage(body,planned){
+ const remaining=planned.filter(x=>!x.applied).reduce((a,x)=>a+Math.max(0,x.delta||0),0);
+ return {remaining,shortfall:Math.max(0,(body.max||0)-(body.value??0)-remaining)};
+}

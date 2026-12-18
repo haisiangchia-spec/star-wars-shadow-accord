@@ -101,3 +101,12 @@ test('prepared Adventure clocks retain intermediate consequences and guarded lin
  assert(trackerContentChanged(edited,original));
  assert.deepEqual(restoreTrackerContent(edited,original).rules.map(r=>({...r,effects:r.effects||[]})),original.rules.map(r=>({...r,effects:r.effects||[]})));
 });
+
+test('shift coverage counts each one-time rule only once and excludes reductions and activation',async()=>{
+ const {trackerShiftIndex,trackerShiftCoverage}=await import('../trackers.mjs');
+ const pack={factions:[{id:'FC01',size:8,title:'Campaign'}],episodes:[{id:'E01',title:'Episode',scenes:[{id:'S1',title:'First',clocks:[{id:'C01',size:4,title:'Local',rules:[{id:'done',text:'Done',effects:[{target:'campaign:FC01',delta:2}]}]}],consequences:[{clock:'C01',label:'Action',delta:1}]},{id:'S2',title:'Second'}]}],episodeResolution:[{id:'E01',checks:[{id:'one',target:'FC01',delta:2,scenes:['S1','S2'],condition:'Condition'},{id:'two',target:'FC01',delta:-1,scenes:['S2'],condition:'Reduction'}]}]};
+ const {index}=trackerShiftIndex(pack,[{id:'resolution-action:E01:one',body:{}}]);
+ const list=index.get('campaign:FC01');assert.equal(list.length,3);assert.equal(list.filter(x=>x.applied).length,1);
+ assert.deepEqual(trackerShiftCoverage({max:8,value:2},list),{remaining:2,shortfall:4});
+ assert.deepEqual(trackerShiftCoverage({max:4,value:0},index.get('scene:C01')),{remaining:1,shortfall:3});
+});

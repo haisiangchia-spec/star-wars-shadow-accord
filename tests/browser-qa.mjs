@@ -37,13 +37,14 @@ records.set('note:E01-S01','SECRET legacy personal note');
 const qaReadCalls=[],qaLoaded=[];
 window.qaReadCalls=()=>qaReadCalls.slice();window.qaLoaded=()=>qaLoaded.slice();
 put=async(t,id,body)=>{
- (t==='reveals'?shared:records).set(id,structuredClone(body));
+ const previous=records.get(id);(t==='reveals'?shared:records).set(id,structuredClone(body));
+ if(t==='gm_records'&&id.startsWith('clock:')&&body.shiftNonce&&body.shiftNonce!==previous?.shiftNonce){const k='tracker-shifts:scene:'+id.slice(6),before=previous?.ticks??previous?.retainedTicks??0,after=body.ticks??body.retainedTicks??before;records.set(k,[...(records.get(k)||[]),{reference:body.shiftReference,reason:body.shiftReason,delta:after-before,before,after}])}
  if(t==='gm_records'&&(id.startsWith('tracker-config:')||id.startsWith('clock:'))){
   const key=id.startsWith('tracker-config:')?id.slice(15):'scene:'+id.slice(6),cfg=records.get('tracker-config:'+key);if(!cfg)return;
   const old=records.get('tracker-state:'+key)||{fired:{},value:null},source=key.startsWith('scene:')?records.get('clock:'+key.slice(6)):key.startsWith('campaign:')?records.get('strategy-state').clocks[key.slice(9)]:{ticks:0};
   const value=source?.ticks??null,active=value!==null,fired={...old.fired};
   for(const r of cfg.rules){if(active&&r.direction==='up'&&value>=r.at&&(old.value===null||old.value<r.at)&&!fired[r.id])fired[r.id]=1}
-  records.set('tracker-state:'+key,{value,active,fired});if(cfg.published)shared.set('tracker:'+key,{kind:'tracker',title:cfg.title,text:cfg.description,min:cfg.min,max:cfg.max,value,active,consequences:cfg.rules.filter(r=>r.share&&fired[r.id]).map(r=>({id:r.id,text:r.text,count:fired[r.id]}))});else shared.delete('tracker:'+key)
+  records.set('tracker-state:'+key,{value,active,fired});if(cfg.published)shared.set('tracker:'+key,{kind:'tracker',title:cfg.title,text:cfg.description,min:cfg.min,max:cfg.max,value,active,shifts:records.get('tracker-shifts:'+key)||[],consequences:cfg.rules.filter(r=>r.share&&fired[r.id]).map(r=>({id:r.id,text:r.text,count:fired[r.id]}))});else shared.delete('tracker:'+key)
  }
 };
 removeReveal=async id=>shared.delete(id);
@@ -447,7 +448,7 @@ try{
      assert.equal(await module.locator('.module-chapter').first().locator(':scope > .publication-clocks').count(),0);
      await tower.getByRole('button',{name:'Edit Recover encrypted archive (4)',exact:true}).click();
      dialog=page.locator('dialog.execution-dialog');
-     await dialog.getByRole('button',{name:'+2',exact:true}).click();
+     await dialog.getByRole('combobox',{name:'Progress change',exact:true}).selectOption('2');await dialog.getByRole('textbox',{name:'Player-visible reason',exact:true}).fill('Confirmed archive progress');
      await dialog.getByRole('switch',{name:'Publish clock to all players'}).check();
      await dialog.getByRole('button',{name:'Save clock',exact:true}).click();await chooseConfirmation('Publish');
      await dialog.waitFor({state:'detached'});
@@ -458,12 +459,12 @@ try{
      assert.equal(await page.locator('.story-guide .scene-plot-card').count(),0);
      await page.getByRole('button',{name:'Edit Recover encrypted archive (4)',exact:true}).click();
      dialog=page.locator('dialog.execution-dialog');
-     await dialog.getByRole('button',{name:'+2',exact:true}).click();
+     await dialog.getByRole('combobox',{name:'Progress change',exact:true}).selectOption('2');await dialog.getByRole('textbox',{name:'Player-visible reason',exact:true}).fill('Confirmed archive progress');
      await dialog.getByRole('button',{name:'Save clock',exact:true}).click();await chooseConfirmation('Save & publish');
      await dialog.waitFor({state:'detached'});
      const state=await page.evaluate(()=>window.qaRecords());
      assert.equal(state.shared['clock:E01-C02'].text,'4/4');
-     assert.equal(state.shared['tracker:scene:E01-C02'].consequences[0].text,'Unlock C001');
+     assert.equal(state.shared['tracker:scene:E01-C02'].consequences[0].text,'Unlock C001');assert.equal(state.shared['tracker:scene:E01-C02'].shifts.length,2);assert.equal(state.shared['tracker:scene:E01-C02'].shifts[0].reason,'Confirmed archive progress');
      await page.getByText('Triggered: Unlock C001',{exact:true}).waitFor();
      await page.getByRole('button',{name:'Edit Recover encrypted archive (4)',exact:true}).click();
      const trackerDialog=page.getByRole('dialog',{name:'Recover encrypted archive'});
@@ -499,7 +500,7 @@ try{
      await sceneClock.getByRole('button',{name:'Edit Recover encrypted archive (4)',exact:true}).click();
      assert(await trackerDialog.getByRole('button',{name:'Revert to original'}).isEnabled());
      await trackerDialog.getByRole('button',{name:'Close',exact:true}).click();
-     const playerTracks=await page.evaluate(()=>window.qaPlayerTracks());assert(playerTracks.adventure.includes('The archive is ready.'));assert(!playerTracks.campaign.includes('The archive is ready.'));assert(!playerTracks.campaign.includes('QA faction standing'));assert(playerTracks.factions.includes('QA faction standing'));
+     const playerTracks=await page.evaluate(()=>window.qaPlayerTracks());assert(playerTracks.adventure.includes('The archive is ready.'));assert(playerTracks.adventure.includes('Confirmed archive progress'));assert(!playerTracks.adventure.includes('Short by'));assert(!playerTracks.campaign.includes('The archive is ready.'));assert(!playerTracks.campaign.includes('QA faction standing'));assert(playerTracks.factions.includes('QA faction standing'));
      await page.getByRole('button',{name:'Campaign',exact:true}).click();
      const trackerPanel=page.locator('.app-panel').filter({has:page.getByRole('heading',{name:'Clocks',exact:true})});
      const groupFilter=trackerPanel.getByRole('combobox',{name:'Group',exact:true}),publicationFilter=trackerPanel.getByRole('combobox',{name:'Publication',exact:true});
