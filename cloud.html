@@ -314,7 +314,7 @@ async function strategyTrackers(){
  async function refresh(){
   const token=epoch,seq=++generation;const [st,cfgs,states,pressure,factions]=await Promise.all([get('gm_records','strategy-state'),table('gm_records').select('id,body').eq('campaign_id',cid()).like('id','tracker-config:%'),table('gm_records').select('id,body').eq('campaign_id',cid()).like('id','tracker-state:%'),table('system_pressure').select('*').eq('campaign_id',cid()),table('faction_status').select('*').eq('campaign_id',cid())]);
   if(seq!==generation||token!==epoch)return;const config=new Map(check(cfgs).map(x=>[x.id,x.body])),state=new Map(check(states).map(x=>[x.id,x.body]));const list=[];
-  for(const [id,v] of Object.entries(st?.clocks||{})){const c=pack.factions?.find(x=>x.id===id)||{};list.push({key:'campaign:'+id,title:c.title||id,min:0,max:v.size,value:v.ticks,active:v.active,group:'Campaign clocks',description:c.playerDescription||'',gmNotes:[c.trigger,c.gm,c.completion&&'On completion: '+c.completion].filter(Boolean).join('\n\n'),completion:c.playerCompletion||c.completion,playerCompletion:c.playerCompletion})}
+  for(const [id,v] of Object.entries(st?.clocks||{})){const c=pack.factions?.find(x=>x.id===id)||{};list.push({key:'campaign:'+id,title:c.title||id,min:0,max:v.size,value:v.ticks,active:v.active,group:'Campaign clocks',description:c.playerDescription||'',gmNotes:campaignClockGMNotes(c),completion:c.playerCompletion||c.completion,playerCompletion:c.playerCompletion})}
 
   const factionRows=check(factions),names=new Map((pack.organizations||[]).map(x=>[x.id,x.title]));for(const r of factionRows)if(!names.has(r.faction))names.set(r.faction,r.faction);for(const [id,title] of names)list.push({key:'faction:'+id,title,min:-3,max:3,value:factionRows.find(x=>x.faction===id)?.status??0,active:true,group:'Factions',gmNotes:(pack.organizations||[]).find(x=>x.id===id)?.gm||''});
   const pressureRows=check(pressure),pressureOption=[...group.options].find(o=>o.value==='System pressure');if(pressureRows.length&&!pressureOption){const o=E('option','System pressure');o.value='System pressure';group.append(o)}else if(!pressureRows.length&&pressureOption){if(group.value==='System pressure')group.value='All';pressureOption.remove()}
@@ -328,13 +328,22 @@ async function pressurePanel(isGM){const panel=S('System Heat and Wanted Levels'
 async function shipUpgradePanel(){const panel=S('Ship advancement and module management');const view=E('div');panel.append(view);let state;async function refresh(){state=check(await table('crew_state').select('*').eq('campaign_id',cid()).single());view.replaceChildren(E('p','Crew XP '+state.xp+'/8 · Cred '+state.cred+' · Unspent upgrade boxes '+state.upgrade_boxes),E('p','Crew abilities: '+(state.abilities||[]).join(', ')));for(const k of ['engines','hull','comms','weapons']){view.append(E('p',k+' · installed quality '+state[k]+' · effective '+Math.max(0,state[k]-(state.damage[k]||0))+' · capacity '+(state.modules[k]||[]).length+'/'+state[k]));for(const m of state.modules[k]||[])view.append(E('p',m+' — '+(state.disabled_modules[m]||'operational')))}}const op=dropdown(panel,'Operation',['advance_system','advance_quality','advance_boxes','advance_ability','buy_module','install_module','buy_upgrade','install_upgrade','disable','temporary_restore','restore','expire_temporary']);const target=dropdown(panel,'System',['','engines','hull','comms','weapons']);const item=I(panel,'Module, upgrade or ability (official sheet name)');const boxes=dropdown(panel,'Upgrade boxes required',[1,2]);const reason=I(panel,'GM approval: rule prerequisites, facilities or repair evidence');const estimate=E('p');panel.append(estimate);function preview(){if(!state)return;let cost=0;const n=Number(boxes.value);if(op.value==='advance_quality')cost=4*(state.quality+1);if(op.value==='buy_module')cost=3*(state[target.value]||0)*n;if(op.value==='buy_upgrade')cost=6*n;estimate.textContent='Cost: '+cost+' Cred'+(op.value.startsWith('advance_')?' + 8 XP':'')+' · GM verifies individual module box cost and eligibility.'}for(const x of [op,target,boxes])x.onchange=preview;let retry=null;panel.append(B('Confirm ship transaction',async()=>{if(!reason.value.trim())throw Error('Enter GM approval reason');const a={p_campaign:cid(),p_op:op.value,p_target:target.value,p_module:item.value.trim(),p_boxes:Number(boxes.value),p_reason:reason.value.trim()};if(!confirm('Confirm costs, official prerequisites and consequences?'))return;const k=JSON.stringify(a);if(!retry||retry.k!==k)retry={k,id:crypto.randomUUID()};const r=check(await db.rpc('ship_upgrade',{...a,p_id:retry.id}));retry=null;alert('Recorded: '+r.operation+' · Cred cost '+r.price+' · Stash per PC '+r.stash_per_pc);await home()}),B('Refresh advancement state',async()=>{await refresh();preview()}));await refresh();preview()}
 async function strategyPanel(){const panel=S('Private strategic campaign state');const view=E('div');panel.append(view);let state;const day=I(panel,'Campaign day','number','0');const op=dropdown(panel,'Operation',['dependency','clock','phase','history','clarification']);const target=dropdown(panel,'Registry ID',['']);const value=I(panel,'New status / tick delta / historical outcome');const source=I(panel,'Provenance: scene, evidence or faction action');const reason=I(panel,'Reason and actual fictional consequence');const hint=E('p');panel.append(hint);function options(){const map={dependency:Object.keys(state.dependencies),clock:Object.keys(state.clocks),phase:[''],history:Object.keys(state.history),clarification:Object.keys(state.history)};target.replaceChildren(...map[op.value].map(k=>{const o=E('option',k);o.value=k;return o}));hint.textContent=({dependency:'unknown / unmet / contested / met',clock:'activate / suspend / -3 / -2 / -1 / 1 / 2 / 3 / 5',phase:'preparing / delayed / cancelled / departed / retrieved / returned / return_prevented',history:'Record witnessed outcome once; later clarification does not replace it.',clarification:'Add context without overwriting the original event.'})[op.value]}async function refresh(){state=await get('gm_records','strategy-state');if(!state)throw Error('Campaign not initialized');day.value=state.day;view.replaceChildren(E('h3','Day '+state.day+' · '+state.phase+' · revision '+state.revision));const deps=pack.conspiracy?.dependencies||[];for(const [k,d] of Object.entries(state.dependencies))view.append(E('p',k+' '+(deps.find(x=>x.id===k)?.title||'')+' · '+d.status+' · day '+d.day+' · '+d.source+' · '+d.reason));const gates=['JD01','JD02','JD03','JD04'].filter(k=>state.dependencies[k].status!=='met');if(state.clocks.FC01.ticks!==12)gates.push('FC01');if(state.clocks.FC12.ticks!==4||!state.clocks.FC12.active)gates.push('FC12');view.append(E('p','Departure gates: '+(gates.join(', ')||'Satisfied; actual faction action still required')));for(const [k,v] of Object.entries(state.history))view.append(E('p',k+' '+(pack.continuity?.find(x=>x.id===k)?.title||'')+' · '+(v?'Day '+v.day+': '+v.outcome:'Unresolved')));for(const m of state.milestones||[])view.append(E('p','Milestone · day '+m.day+' · '+m.phase+' · '+m.reason));options()}op.onchange=options;panel.executionSelect=id=>{op.value=id.startsWith('X')?'history':id.startsWith('FC')?'clock':'dependency';options();if([...target.options].some(o=>o.value===id))target.value=id};let retry=null;panel.append(B('Apply strategic transaction',async()=>{const a={p_campaign:cid(),p_op:op.value,p_target:target.value,p_value:value.value.trim(),p_day:Number(day.value),p_reason:reason.value.trim(),p_source:source.value.trim()};if(!Number.isInteger(a.p_day)||!a.p_reason||!a.p_source)throw Error('Day, reason and provenance required');if(!confirm('Confirm actual strategic change?'))return;const k=JSON.stringify(a);if(!retry||retry.k!==k)retry={k,id:crypto.randomUUID()};check(await db.rpc('strategy_step',{...a,p_id:retry.id}));retry=null;value.value='';await refresh();refreshStrategyTrackers()}),B('Refresh strategic state',refresh),B('Export private strategic snapshot',()=>{const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=E('a');a.href=url;a.download='private-strategic-state.json';a.click();URL.revokeObjectURL(url)}));await refresh()}
 function resolutionRules(ep,onlyScene=null){
- const spec=pack.episodeResolution?.find(x=>x.id===ep.id),rules=onlyScene?[]:(spec?.checks||[]).map(r=>({...r,kind:'campaign',condition:({'E01-C1':'orders are authenticated','E01-C2':'an independent supporting manifest is authenticated','E01-C3':'the crew causes attributable disruption','E01-C4':'civilians are endangered'})[r.id]||'the following is confirmed: '+r.label}));
+ const spec=pack.episodeResolution?.find(x=>x.id===ep.id),rules=(spec?.checks||[]).filter(r=>!onlyScene||(r.scenes||[ep.scenes.at(-1)?.id]).includes(onlyScene.id)).filter(r=>pack.factions?.some(c=>c.id===r.target)&&Number.isInteger(r.delta)&&r.delta!==0).map(r=>({...r,scene:onlyScene?.id||r.scenes?.[0]||null,kind:'campaign',condition:({'E01-C1':'orders are authenticated','E01-C2':'an independent supporting manifest is authenticated','E01-C3':'the crew causes attributable disruption','E01-C4':'civilians are endangered'})[r.id]||r.condition||r.label}));
  for(const sc of ep.scenes.filter(s=>!onlyScene||s.id===onlyScene.id))for(const [i,r] of (sc.consequences||[]).entries()){
-  if(r.clock&&Number.isInteger(r.delta))rules.push({id:sc.id+':rule:'+i,kind:'scene',target:r.clock,scene:sc.id,delta:r.delta,condition:r.label.replace(/\s+[+−-]\d+\s*$/,'')});
+  if(r.clock&&Number.isInteger(r.delta)&&r.delta!==0&&[...episodeClocks(ep),...(sc.clocks||[])].some(c=>c.id===r.clock))rules.push({id:sc.id+':rule:'+i,kind:'scene',target:r.clock,scene:sc.id,delta:r.delta,condition:r.label.replace(/\s+[+−-]\d+\s*$/,'')});
  }
  const plots=new Map();for(const sc of ep.scenes.filter(s=>!onlyScene||s.id===onlyScene.id))for(const item of scenePlotItems(pack,sc,sceneEdition(ep,sc)?.[0]||''))if(!plots.has(item.id))plots.set(item.id,{item,sc});
  for(const {item,sc} of plots.values())rules.push({id:'plot:'+item.id,kind:'plot',target:item.id,item,scene:sc.id,condition:'the party learns or obtains this information'+(item.source?' ('+item.source+')':' in '+sc.title)});
  return rules
+}
+function resolutionHasCard(ep,r,slots){
+ if(!r?.target||!r.condition?.trim())return false;
+ if(r.kind==='plot')return !!r.item&&plotCatalog(pack).some(x=>x.id===r.target);
+ if(!Number.isInteger(r.delta)||r.delta===0)return false;
+ if(r.kind==='campaign')return pack.factions?.some(c=>c.id===r.target);
+ if(r.kind==='scene'){const source=ep.scenes.find(s=>s.id===r.scene);return [...episodeClocks(ep),...(source?.clocks||[])].some(c=>c.id===r.target)}
+ if(r.kind==='relationship')return pack.npcs?.some(n=>n.id===r.target)&&slots.some(x=>x.id===r.sheet);
+ return false
 }
 function signedResolution(value){return value>0?'+'+value:String(value)}
 function resolutionTitle(ep,r){
@@ -364,7 +373,7 @@ function resolutionConsequences(parent,ep,onlyScene=null){
   const rows=check(records),by=new Map(rows.map(x=>[x.id,x.body])),shared=check(reveals);const rules=[...resolutionRules(ep,onlyScene),...rows.filter(x=>x.id.startsWith('resolution-rule:'+ep.id+':')&&(!onlyScene||x.body.scene===onlyScene.id)).map(x=>x.body)];
   list.replaceChildren();loaded=true;
   for(const [kind,heading] of [['campaign','Campaign clocks'],['scene','Episode and scene clocks'],['plot','Plots & Rumours'],['relationship','Character relationships']]){
-   const group=rules.filter(r=>r.kind===kind),notes=onlyScene?clockResolutionNotes(ep,onlyScene,kind):document.createDocumentFragment();if(!group.length&&!notes.childElementCount)continue;list.append(E('h5',heading),notes);
+   const group=rules.filter(r=>r.kind===kind&&resolutionHasCard(ep,r,slots));if(!group.length)continue;list.append(E('h5',heading));
    for(const r of group){
     const applied=by.has('resolution-action:'+ep.id+':'+r.id),cfg=by.get('tracker-config:'+(kind==='campaign'?'campaign:':'scene:')+r.target),title=cfg?.title||resolutionTitle(ep,r);
     let value='',published=false,draft=null;
@@ -373,7 +382,7 @@ function resolutionConsequences(parent,ep,onlyScene=null){
     if(kind==='relationship'){const v=by.get('relationship:'+r.sheet+':'+r.target);value=signedResolution(v?.trust??0)}
     if(kind==='plot'){const ref=by.get(plotReferenceKey(r.target));published=!!ref&&shared.some(x=>x.body.kind==='plot'&&x.body.plotRef===ref);draft=by.get(plotDraftKey(r.target))||plotOriginal(r.item);value=published?'Published':'Unpublished'}
     const row=E('div');row.className='resolution-row';row.dataset.resolutionId=r.id;
-    const origin=!onlyScene&&r.scene&&kind!=='plot'?ep.scenes.find(s=>s.id===r.scene)?.title:'';const condition=E('span',(origin?origin+' — ':'')+'If '+r.condition.charAt(0).toLowerCase()+r.condition.slice(1)+',');condition.className='resolution-condition';row.append(condition);
+    const origin=!onlyScene&&r.scene&&kind!=='plot'&&(kind!=='campaign'||r.scenes?.length===1)?ep.scenes.find(s=>s.id===r.scene)?.title:'';const condition=E('span',(origin?origin+' — ':'')+'If '+r.condition.charAt(0).toLowerCase()+r.condition.slice(1)+',');condition.className='resolution-condition';row.append(condition);
     const link=E('button',kind==='plot'?(draft.title||title):title);link.type='button';link.className='resolution-reference';if(kind==='scene')link.title=episodeClocks(ep).some(c=>c.id===r.target)?'Episode clock · persists across scenes':'Scene clock';link.onclick=async()=>{try{await resolutionLink(ep,r)}catch(e){status.textContent=e.message}};row.append(link);
     if(kind==='relationship')row.append(E('span',' · '+pcSlotLabel(slots.find(x=>x.id===r.sheet)||{id:r.sheet})));
     row.append(E('span',' ('+value+')'));
@@ -383,7 +392,7 @@ function resolutionConsequences(parent,ep,onlyScene=null){
       let source='';if(kind==='campaign'&&r.target==='FC05'){source=await resolutionSource(title);if(!source)return}
       if(kind==='plot'&&!await publicationConfirm('Publish '+draft.title+'?',draft.text,'Publish'))return;
       const {item,...rule}=r;check(await db.rpc('apply_resolution_action',{p_campaign:cid(),p_episode:ep.id,p_rule:rule,p_source:source,p_public:kind==='plot'?plotPublicCopy(draft):null}));
-      status.textContent='Condition applied';refreshStrategyTrackers();markActivity(ep,null,'Consequence applied: '+title);
+      status.textContent='Condition applied';refreshStrategyTrackers();markActivity(ep,onlyScene,'Consequence applied: '+title);
      }catch(e){status.textContent=e.message||String(e);alert(e.message||String(e))}finally{pending=false;await refresh();refreshExecutionViews()}};
     row.append(button);list.append(row)
    }
@@ -483,39 +492,29 @@ function clockDefault(c){return c.playerDescription||clockDescriptions[c.id]||'T
 const sceneClockStrategies={'E01-S02':{'E01-C01':'Open contact or a credible explanation may avoid escalation; covert observation may avoid detection. A detected intrusion can advance the alert. Negotiated stand-down can reduce it if supported by the fiction.'},'E01-S03':{'E01-C01':'Authorized access, distraction or stealth can avoid further alert; a detected connection advances the alert by 2 under the prepared consequence. A credible explanation or withdrawal may contain escalation.'},'E01-S06':{'E01-C05':'Agreeing to share records or negotiating a delay may buy time; a credible agreement can remove the need to race the rival crew. Delays, a competing offer or a completed salvage load can advance departure when Nera has a reason to leave.'}};
 const localClockStrategies={'E01-C02':'Use authorized access, a protected download, or technical assistance. Apply the prepared +2 for standard download progress only when earned; printed records or testimony may bypass the clock.','E01-C03':'Avoid detection or interrupt the purge if the fiction permits. Activate only when an external operator detects access; do not start it merely because the crew enters the tower. Local copies remain a fallback.','E01-C04':'Repair essential services, negotiate credible protection or arrange consensual relocation. Advance only for substantive progress; an agreed solution may resolve the objective without filling a clock.'};
 const sceneCampaignClockNotes={'E01-S01':[['FC02','Do not advance on contract acceptance alone. Track only attributable exposure to hostile intelligence.']], 'E01-S03':[['FC05','Authenticated orders can earn evidence progress at resolution; copying unverified records does not.'],['FC02','Detected access may create attributable exposure if an adversary can connect it to the crew. Record the actual evidence.']], 'E01-S04':[['FC05','An independently authenticated supporting manifest can earn evidence progress at resolution. Avoid duplicate credit.']], 'E01-S05':[['FC06','Civilian endangerment may increase instability; record actual safety, protection and displacement outcomes.']], 'E01-S06':[['FC05','Corroborating documentation can support the evidence assessment; do not count the same evidence twice.'],['FC02','Record any attributable disruption or exposure for resolution.']]};
-function clockResolutionNotes(ep,sc,kind){
- const box=document.createDocumentFragment();
- if(kind==='scene'){
-  const local=executionClocks(ep,sc),linked=sceneLinkedClocks(ep,sc);
-  if(sc===ep.scenes[0])box.append(E('p','On mission acceptance, activate and release only relevant objective clocks whose triggers are met. Opposition clocks remain dormant until their triggers occur.'));
-  for(const [clocks,isEpisode] of [[local,false],[linked,true]])for(const c of clocks){
-   const note=E('div');note.className='resolution-clock-note';
-   const ref=E('button',c.title);ref.type='button';ref.className='resolution-reference';ref.onclick=()=>resolutionLink(ep,{kind:'scene',scene:sc.id,target:c.id}).catch(e=>status.textContent=e.message);
-   note.append(ref,E('span',isEpisode?' (Episode clock)':' (Scene clock)'),E('p','Activation: conditional — '+c.trigger+'. If already active, continue the same clock.'),E('p',sc.clockStrategies?.[c.id]||sceneClockStrategies[sc.id]?.[c.id]||localClockStrategies[c.id]||'Apply the approaches described in the scene. Advance only for actual progress or escalation; reduce, halt or bypass only if the fiction supports it.'),E('p','Completion: '+c.completion));
-   for(const rule of (sc.consequences||[]).filter(x=>x.clock===c.id&&!Number.isInteger(x.delta)))note.append(E('p','Prepared consequence: '+rule.label));
-   box.append(note)
-  }
+function campaignClockGMNotes(c){
+ const notes=[c.trigger,c.gm,c.completion&&'On completion: '+c.completion];
+ for(const ep of pack.episodes||[])for(const sc of ep.scenes||[]){
+  const guidance=new Map(sceneCampaignClockNotes[sc.id]||[]);
+  for(const item of sc.campaignClockStrategies||[])if(item.id)guidance.set(item.id,item.text);
+  if(guidance.has(c.id))notes.push(sc.title+': '+guidance.get(c.id))
  }
- if(kind==='campaign'){
-  const notes=new Map(sceneCampaignClockNotes[sc.id]||[]);
-  for(const item of sc.campaignClockStrategies||[])if(item.id)notes.set(item.id,item.text);
-  const narrative=[sc.gm,sceneEdition(ep,sc)?.[0]].filter(Boolean).join(' ');
-  for(const id of narrative.match(/\bFC\d{2}\b/g)||[])if(!notes.has(id))notes.set(id,'Review the applicable conditional change described in the scene. Do not advance or activate automatically.');
-  const closing=sc===ep.scenes.at(-1);
-  if(closing){const spec=pack.episodeResolution?.find(x=>x.id===ep.id);for(const rule of spec?.checks||[])if(/^FC\d+$/.test(rule.target)){const text=(notes.get(rule.target)||'')+' Resolution check: '+rule.label+' ('+signedResolution(rule.delta)+').';notes.set(rule.target,text.trim())}}
-  for(const [id,text] of notes){
-   const spec=pack.factions?.find(x=>x.id===id),note=E('div');note.className='resolution-clock-note';
-   const ref=E('button',spec?.title||id);ref.type='button';ref.className='resolution-reference';ref.onclick=()=>resolutionLink(ep,{kind:'campaign',target:id}).catch(e=>status.textContent=e.message);
-   note.append(ref,E('p',text),E('p',spec?.trigger?'Activation / trigger: '+spec.trigger:'Check existing campaign state; activate only if the established trigger is met.'));
-   if(closing)note.append(E('p','Apply prepared resolution checks once through episode finalization; do not also apply the same change manually.'));
-   box.append(note)
-  }
+ return notes.filter(Boolean).join('\n\n')
+}
+function sceneClockGMNotes(ep,sc,c,current){
+ const notes=[clockTriggerLabel(ep,c),'On completion: '+c.completion,'Activate only when the trigger occurs. Continue existing progress if already active; do not activate opposition clocks simply because the mission begins. Advance only for actual fictional progress or escalation not already counted.'];
+ if(localClockStrategies[c.id])notes.push(localClockStrategies[c.id]);
+ for(const scene of ep.scenes.filter(s=>s===sc||(s.clocks||[]).some(x=>x.id===c.id)||sceneLinkedClocks(ep,s).some(x=>x.id===c.id))){
+  const guidance=scene.clockStrategies?.[c.id]||sceneClockStrategies[scene.id]?.[c.id];
+  if(guidance)notes.push(scene.title+': '+guidance);
+  for(const rule of (scene.consequences||[]).filter(x=>x.clock===c.id&&!Number.isInteger(x.delta)))if(rule.label)notes.push(scene.title+': '+rule.label)
  }
- return box
+ if(current?.privateNotes)notes.push(current.privateNotes);
+ return notes.filter(Boolean).join('\n\n')
 }
 function sceneClockSpec(ep,sc,c,scope,current=null){
  const linkTargets=(scope==='episode'?(pack.factions||[]).map(x=>({key:'campaign:'+x.id,title:x.title})):episodeClocks(ep).map(x=>({key:'scene:'+x.id,title:x.title}))).sort((a,b)=>a.title.localeCompare(b.title));
- return {linkTargets,key:'scene:'+c.id,title:c.title,min:0,max:c.size,description:clockDefault(c),completion:c.playerCompletion||c.completion,playerCompletion:c.playerCompletion,gmNotes:[clockTriggerLabel(ep,c),'On completion: '+c.completion,sc?.clockStrategies?.[c.id]||sceneClockStrategies[sc?.id]?.[c.id]||localClockStrategies[c.id],current?.privateNotes].filter(Boolean).join('\n\n'),scope}
+ return {linkTargets,key:'scene:'+c.id,title:c.title,min:0,max:c.size,description:clockDefault(c),completion:c.playerCompletion||c.completion,playerCompletion:c.playerCompletion,gmNotes:sceneClockGMNotes(ep,sc,c,current),scope}
 }
 async function sceneClockSnapshot(ep,sc,c,scope){
  const id='clock:'+c.id,key='scene:'+c.id,[current,pub,saved,state]=await Promise.all([get('gm_records',id),get('reveals',id),get('gm_records',trackerConfigKey(key)),get('gm_records',trackerStateKey(key))]),spec=sceneClockSpec(ep,sc,c,scope,current);

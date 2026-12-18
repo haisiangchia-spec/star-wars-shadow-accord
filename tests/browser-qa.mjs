@@ -64,7 +64,7 @@ const qaPack={factions:[{id:'FC01',title:'Campaign objective',size:8,completion:
 {id:'E01-S01',title:'Adelphi briefing',player:'Recover authenticated records.',gm:'SECRET GM briefing',equipmentIllustrationIds:['sh05'],rumourIds:['RUM1'],characterIntroductions:{N01:'A New Republic officer.'}},
 {id:'E01-S02',title:'Karthos arrival',player:'Someone lives here.',gm:'Establish access.'},
 {id:'E01-S03',title:'Communications tower',player:'Orders bear Halvek authorization.',gm:'SECRET external operator',clocks:[{id:'E01-C01',size:6,title:'Garrison alerted',trigger:'Security detects intrusion',completion:'Mobilize defenders'},{id:'E01-C02',size:4,title:'Recover encrypted archive',trigger:'Protected download',completion:'Unlock C001'},{id:'E01-C03',size:4,title:'Remote archive purge',trigger:'External operator detects intrusion',completion:'SECRET erase records'}],consequences:[{clock:'E01-C02',delta:2,label:'Standard download progress +2'}]}
-]}],rumours:[{id:'RUM1',title:'Port chatter',playerDescription:'A freighter has missed its expected arrival.',gm:'SECRET source'}],clues:[{id:'C001',title:'Dead commander’s codes',source:'SECRET terminal',supports:'R01'},{id:'C099',title:'Unrelated evidence',gm:'SECRET unrelated'}],conclusions:[{id:'R01',title:'Military assets redirected'}],npcs:[{id:'N01',title:'Agent Example',gm:'SECRET NPC background'},{id:'N02',title:'Kael Rauth',gm:'SECRET hidden allegiance'},{id:'NEW01',title:'Unfamiliar contact',role:'SECRET private role',gm:'SECRET private notes'}]};
+]}],episodeResolution:[{id:'E01',fields:[],deps:[],checks:[{id:'E01-C1',target:'FC01',delta:1,label:'Authenticated orders',scenes:['E01-S03']}]}],rumours:[{id:'RUM1',title:'Port chatter',playerDescription:'A freighter has missed its expected arrival.',gm:'SECRET source'}],clues:[{id:'C001',title:'Dead commander’s codes',source:'SECRET terminal',supports:'R01'},{id:'C099',title:'Unrelated evidence',gm:'SECRET unrelated'}],conclusions:[{id:'R01',title:'Military assets redirected'}],npcs:[{id:'N01',title:'Agent Example',gm:'SECRET NPC background'},{id:'N02',title:'Kael Rauth',gm:'SECRET hidden allegiance'},{id:'NEW01',title:'Unfamiliar contact',role:'SECRET private role',gm:'SECRET private notes'}]};
 records.set('pack',qaPack);
 const originalTrackers=strategyTrackers,originalRoster=gmNpcRoster;
 strategyTrackers=async()=>{qaLoaded.push('trackers');return originalTrackers()};
@@ -260,6 +260,9 @@ try{
      assert.equal(await material.getByRole('button',{name:'Plots & Rumours',exact:true}).count(),0);
      const sceneResolution=page.locator('.story-guide details').filter({has:page.locator('summary').getByText('Scene resolution',{exact:true})});
      await sceneResolution.locator('summary').click();
+     await sceneResolution.getByRole('button',{name:'Port chatter',exact:true}).waitFor();
+     assert.equal(await sceneResolution.getByRole('heading',{name:'Campaign clocks',exact:true}).count(),0);
+     assert.equal(await sceneResolution.getByRole('heading',{name:'Episode and scene clocks',exact:true}).count(),0);
      await sceneResolution.getByRole('button',{name:'Port chatter',exact:true}).click();
      const plotsPanel=page.locator('.app-panel').filter({has:page.getByRole('heading',{name:'Plots & Rumours',exact:true})});
      await plotsPanel.getByRole('combobox',{name:'Scene',exact:true}).waitFor();
@@ -391,11 +394,13 @@ try{
      assert.equal(await tower.locator('.publication-clocks').getByText('Clock guidance',{exact:true}).count(),0);
      const towerResolution=tower.locator('details').filter({has:page.locator('summary').getByText('Scene resolution',{exact:true})});
      await towerResolution.locator('summary').click();
-     await towerResolution.locator('.resolution-clock-note').filter({hasText:'Recover encrypted archive'}).waitFor();
-     assert.match(await towerResolution.innerText(),/Activation: conditional/);
-     assert.match(await towerResolution.innerText(),/Completion:/);
-     assert.match(await towerResolution.innerText(),/Authenticated orders can earn evidence progress/);
-     assert.equal(await tower.locator('.publication-clocks .resolution-clock-note').count(),0);
+     await towerResolution.locator('[data-resolution-id="E01-S03:rule:0"]').waitFor();
+     assert.equal(await towerResolution.locator('.resolution-clock-note').count(),0);
+     assert.equal(await towerResolution.locator('[data-resolution-id="E01-S03:rule:0"] .resolution-reference').innerText(),'Recover encrypted archive');
+     assert.equal(await towerResolution.locator('[data-resolution-id="E01-S03:rule:0"] .resolution-apply').innerText(),'+2');
+     assert.equal(await towerResolution.locator('[data-resolution-id="E01-C1"] .resolution-reference').innerText(),'Campaign objective');
+     assert.equal(await towerResolution.locator('[data-resolution-id="E01-C1"] .resolution-apply').innerText(),'+1');
+     assert.equal(await towerResolution.locator('[data-resolution-id]:not(:has(.resolution-reference)), [data-resolution-id]:not(:has(.resolution-apply))').count(),0);
      assert.equal(await module.locator('.module-chapter').first().locator(':scope > .publication-clocks').count(),0);
      await tower.getByRole('button',{name:'Edit Recover encrypted archive (4)',exact:true}).click();
      dialog=page.locator('dialog.execution-dialog');
