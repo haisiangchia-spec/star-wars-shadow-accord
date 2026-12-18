@@ -30,6 +30,8 @@ const startup='const inviteToken=new URLSearchParams(location.hash.slice(1)).get
 assert(html.includes(startup),'Startup anchor changed');
 const fixture=`
 const records=new Map(),shared=new Map();
+const qaSheets=[{id:'PC01',body:{name:'The Veteran'},owner_id:'user-1'},{id:'PC02',body:{name:'The Defector'},owner_id:'user-2'}];
+const qaKnown=[{id:'event-1',sheet_id:'PC01',title:'Veteran private lead',description:'A private veteran observation.',kind:'note',day:0,document_style:'plain'},{id:'event-1',sheet_id:'PC02',title:'Defector private lead',description:'A private defector observation.',kind:'note',day:0,document_style:'D05'}];
 records.set('note:E01-S01','SECRET legacy personal note');
 get=async(t,id)=>(t==='reveals'?shared:records).get(id);
 put=async(t,id,body)=>(t==='reveals'?shared:records).set(id,structuredClone(body));
@@ -40,10 +42,10 @@ window.qaRecords=()=>({private:Object.fromEntries(records),shared:Object.fromEnt
 window.qaPlayerAdventure=()=>{const box=E('div');renderPlayerAdventure(box,[...shared].map(([id,body])=>({id,body})));return [...box.querySelectorAll('.journal-card')].map(c=>({className:c.className,title:c.querySelector('.content-view-title')?.textContent}))};
 window.qaJournal=()=>journalPlayerEntries([...shared].map(([id,body])=>({id,body})),[],[]);
 shared.set('art:episode:E01',{kind:'illustration',title:'Adelphi',illustrationId:'l01',episode:'E01',order:0,text:''});
-db={from(t){if(['reveals','gm_records','investigation_knowledge'].includes(t)){const map=t==='reveals'?shared:t==='gm_records'?records:new Map();let prefix='';return {select(){return this},eq(){return this},like(k,v){prefix=v.replace('%','');return this},then(resolve){return Promise.resolve({data:[...map].filter(([id])=>id.startsWith(prefix)).map(([id,body])=>({id,body,recipient:null}))}).then(resolve)}}}return {select(){return this},eq(){return Promise.resolve({data:[{campaign_id:'fixture-campaign',role:'gm'}]})},in(){return Promise.resolve({data:[{id:'fixture-campaign',title:'The Last Directive'}]})}}}};
+db={from(t){if(t==='character_sheets'||t==='investigation_knowledge'){return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:t==='character_sheets'?qaSheets:qaKnown}).then(resolve)}}}if(['reveals','gm_records','investigation_knowledge'].includes(t)){const map=t==='reveals'?shared:t==='gm_records'?records:new Map();let prefix='';return {select(){return this},eq(){return this},like(k,v){prefix=v.replace('%','');return this},then(resolve){return Promise.resolve({data:[...map].filter(([id])=>id.startsWith(prefix)).map(([id,body])=>({id,body,recipient:null}))}).then(resolve)}}}return {select(){return this},eq(){return Promise.resolve({data:[{campaign_id:'fixture-campaign',role:'gm'}]})},in(){return Promise.resolve({data:[{id:'fixture-campaign',title:'The Last Directive'}]})}}}};
 user={id:'fixture-gm'};
 gm=async function(){
-pack={episodes:[{id:'E01',title:"Dead Man's Cargo",gm:'SECRET GM overview',scenes:[
+pack={characters:qaSheets.map(s=>({id:s.id,name:s.body.name})),episodes:[{id:'E01',title:"Dead Man's Cargo",gm:'SECRET GM overview',scenes:[
 {id:'E01-S01',title:'Adelphi briefing',player:'Recover authenticated records.',gm:'SECRET GM briefing',equipmentIllustrationIds:['sh05'],rumourIds:['RUM1'],characterIntroductions:{N01:'A New Republic officer.'}},
 {id:'E01-S02',title:'Karthos arrival',player:'Someone lives here.',gm:'Establish access.'},
 {id:'E01-S03',title:'Communications tower',player:'Orders bear Halvek authorization.',gm:'SECRET external operator',clocks:[{id:'E01-C01',size:6,title:'Garrison alerted',trigger:'Security detects intrusion',completion:'Mobilize defenders'},{id:'E01-C02',size:4,title:'Recover encrypted archive',trigger:'Protected download',completion:'Unlock C001'},{id:'E01-C03',size:4,title:'Remote archive purge',trigger:'External operator detects intrusion',completion:'SECRET erase records'}],consequences:[{clock:'E01-C02',delta:2,label:'Standard download progress +2'}]}
@@ -218,7 +220,7 @@ try{
      assert(!(await page.evaluate(()=>window.qaJournal())).some(x=>x.id==='art:l02'));
      await roomSwitch.click();
      assert.equal(await material.locator('.scene-character-card').count(),1);
-     assert.deepEqual(await material.locator('.scene-material-cards > .journal-card').evaluateAll(cards=>cards.map(c=>[...c.classList].find(n=>/^scene-.*-card$/.test(n)))),['scene-location-card','scene-location-card','scene-character-card','scene-equipment-card','scene-plot-card']);
+     assert.deepEqual(await material.locator('.scene-material-cards > .journal-card').evaluateAll(cards=>cards.map(c=>[...c.classList].find(n=>/^scene-.*-card$/.test(n)))),['scene-location-card','scene-location-card','scene-character-card','scene-equipment-card','scene-plot-card','scene-plot-card']);
      const equipmentCard=material.locator('.scene-equipment-card');await assertView(equipmentCard);
      assert.equal(await equipmentCard.locator('.content-view-title').innerText(),'Imperial fighter');
      await equipmentCard.locator('img').evaluate(img=>img.decode());
@@ -232,7 +234,7 @@ try{
      await assertThumbnail(equipmentCard);
      await equipmentCard.getByRole('switch').click();
      assert((await page.evaluate(()=>window.qaJournal())).some(x=>x.id==='art:sh05'&&x.category==='Equipment'));
-     const plotCard=material.locator('.scene-plot-card');await assertView(plotCard);
+     const plotCard=material.locator('[data-plot-id=RUM1]');await assertView(plotCard);
      const plotOriginal='A freighter has missed its expected arrival.';
      assert.equal(await plotCard.locator('.content-view-title').innerText(),'Port chatter');
      assert.equal(await plotCard.locator('.content-view-text').innerText(),plotOriginal);
@@ -380,6 +382,24 @@ try{
      const journalCharacter=journal.locator('[data-journal-id="npc:N01"] .scene-character-card');
      await assertView(journalEquipment);await assertView(journalLocation);await assertView(journalCharacter);
      const journalPlot=journal.locator('[data-journal-id="prepared:RUM1"] .scene-plot-card');await assertView(journalPlot);
+     await page.getByRole('button',{name:'Preview character journal',exact:true}).click();
+     const preview=page.getByRole('dialog',{name:'Character journal preview'}),previewList=preview.locator('.journal-material-list');
+     await preview.getByRole('combobox',{name:'Preview as'}).waitFor();
+     await previewList.getByText('Veteran private lead',{exact:true}).waitFor();
+     assert.equal(await previewList.getByText('Defector private lead',{exact:true}).count(),0);
+     assert.equal(await previewList.getByText('Dead commander’s codes',{exact:true}).count(),0);
+     assert.equal(await previewList.getByText('Port chatter',{exact:true}).count(),1);
+     await preview.getByRole('combobox',{name:'Preview as'}).selectOption('PC02');
+     assert.equal(await previewList.getByText('Defector private lead',{exact:true}).count(),1);
+     assert.equal(await previewList.getByText('Veteran private lead',{exact:true}).count(),0);
+     assert.equal(await previewList.getByText('Private clue · Known by The Defector',{exact:true}).count(),1);
+     await preview.getByRole('checkbox',{name:'Include sample private clue (not published)'}).check();
+     await previewList.getByText('A familiar authentication pattern',{exact:true}).waitFor();
+     assert.equal(await previewList.getByText('Sample · Known by The Defector',{exact:true}).count(),1);
+     await preview.getByRole('button',{name:'Close',exact:true}).click();await preview.waitFor({state:'detached'});
+     assert.equal(await journal.locator('[data-journal-id="knowledge:event-1:PC01"]').count(),1);
+     assert.equal(await journal.locator('[data-journal-id="knowledge:event-1:PC02"]').count(),1);
+
      assert(await journalPlot.getByRole('switch').isDisabled());assert.equal(await journalPlot.getByRole('switch').getAttribute('aria-checked'),'true');
      await startEdit(journalPlot);await journalPlot.locator('textarea').fill('Revised port chatter.');
      await journalPlot.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Save & publish');await assertView(journalPlot);
