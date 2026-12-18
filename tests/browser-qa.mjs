@@ -47,7 +47,7 @@ pack={episodes:[{id:'E01',title:"Dead Man's Cargo",gm:'SECRET GM overview',scene
 {id:'E01-S01',title:'Adelphi briefing',player:'Recover authenticated records.',gm:'SECRET GM briefing',equipmentIllustrationIds:['sh05'],characterIntroductions:{N01:'A New Republic officer.'}},
 {id:'E01-S02',title:'Karthos arrival',player:'Someone lives here.',gm:'Establish access.'},
 {id:'E01-S03',title:'Communications tower',player:'Orders bear Halvek authorization.',gm:'SECRET external operator',clocks:[{id:'E01-C01',size:6,title:'Garrison alerted',trigger:'Security detects intrusion',completion:'Mobilize defenders'},{id:'E01-C02',size:4,title:'Recover encrypted archive',trigger:'Protected download',completion:'Unlock C001'},{id:'E01-C03',size:4,title:'Remote archive purge',trigger:'External operator detects intrusion',completion:'SECRET erase records'}],consequences:[{clock:'E01-C02',delta:2,label:'Standard download progress +2'}]}
-]}],npcs:[{id:'N01',title:'Agent Example',gm:'SECRET NPC background'}]};
+]}],npcs:[{id:'N01',title:'Agent Example',gm:'SECRET NPC background'},{id:'N02',title:'Kael Rauth',gm:'SECRET hidden allegiance'},{id:'NEW01',title:'Unfamiliar contact',role:'SECRET private role',gm:'SECRET private notes'}]};
 gmNpcRoster();const guide=S('Episode guide'),sel=dropdown(guide,'Episode',['E01']),scenes=E('div');guide.append(scenes);
 let sceneIndex=0,renderVersion=0;
 ${scene}
@@ -68,13 +68,13 @@ try{
    await page.route('**/*',async route=>{
      const u=new URL(route.request().url());
      if(u.href===base){return route.fulfill({contentType:'text/html',body:html})}
-     if(u.pathname.endsWith('/rules.mjs')||u.pathname.endsWith('/concepts.mjs')||u.pathname.endsWith('/locations.mjs')){
+     if(u.pathname.endsWith('/rules.mjs')||u.pathname.endsWith('/concepts.mjs')||u.pathname.endsWith('/locations.mjs')||u.pathname.endsWith('/characters.mjs')){
        return route.fulfill({contentType:'text/javascript',body:await readFile(u.pathname.split('/').pop(),'utf8')});
      }
      if(u.hostname==='cdn.jsdelivr.net'&&u.pathname.includes('supabase-js')){
        return route.fulfill({contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},body:'export function createClient(){throw new Error("QA must not use real authentication")}'});
      }
-     if(/\/assets\/(illustrations\/(?:l0[123]|sh05)|portraits\/n01)\.webp$/.test(u.pathname))return route.fulfill({contentType:'image/webp',body:await readFile(u.pathname.slice(u.pathname.lastIndexOf('/assets/')+1))});
+     if(/\/assets\/(illustrations\/(?:l0[123]|sh05|sh0[23]-cutout)|portraits\/n01)\.webp$/.test(u.pathname))return route.fulfill({contentType:'image/webp',body:await readFile(u.pathname.slice(u.pathname.lastIndexOf('/assets/')+1))});
      return route.abort();
    });
    await page.goto(base);
@@ -351,7 +351,17 @@ try{
      const journalEquipment=journal.locator('[data-journal-id="art:sh05"] .scene-equipment-card');
      const journalLocation=journal.locator('[data-journal-id="art:l02"] .scene-location-card');
      const journalCharacter=journal.locator('[data-journal-id="npc:N01"] .scene-character-card');
-     await assertView(journalEquipment);await assertView(journalLocation);await assertView(journalCharacter);await assertThumbnail(journalEquipment);await assertThumbnail(journalCharacter);
+     await assertView(journalEquipment);await assertView(journalLocation);await assertView(journalCharacter);
+     const npcDescriptions=await journal.locator('.scene-character-card .content-view-text').allTextContents();
+     assert(npcDescriptions.length>=3&&npcDescriptions.every(t=>t.trim().length>20&&!t.includes('SECRET')),'All character cards have player-safe descriptions');
+     assert((await journal.locator('[data-journal-id="npc:N02"] .content-view-text').innerText()).includes('military officer'));
+     assert.equal(await journalEquipment.locator('.scene-card-art').evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
+     for(const id of ['sh02','sh03']){
+       const ship=journal.locator('[data-journal-id="art:'+id+'"] .scene-equipment-card');
+       await assertThumbnail(ship);
+       assert((await ship.locator('img').getAttribute('src')).endsWith(id+'-cutout.webp'));
+       assert.equal(await ship.locator('.scene-card-art').evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
+     }await assertThumbnail(journalEquipment);await assertThumbnail(journalCharacter);
      assert.equal(await journalEquipment.getByRole('switch').getAttribute('aria-checked'),'true');
      assert(await journalEquipment.getByRole('switch').isDisabled());
      const journalPanel=journal.locator('..'),categoryFilter=journalPanel.getByRole('combobox',{name:'Category',exact:true}),releaseFilter=journalPanel.getByRole('combobox',{name:'Release status',exact:true}),journalSearch=journalPanel.getByRole('searchbox',{name:'Search journal'}),clearFilters=journalPanel.getByRole('button',{name:'Clear journal filters'});

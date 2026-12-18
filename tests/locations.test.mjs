@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync} from 'node:fs';
-import {illustrations,illustrationCategory,sceneEquipmentIds,sceneLocationIds,locationRevealKeys,withIllustrationDetails} from '../locations.mjs';
+import {existsSync,readFileSync} from 'node:fs';
+import {illustrations,illustrationAsset,equipmentIds,illustrationCategory,sceneEquipmentIds,sceneLocationIds,locationRevealKeys,withIllustrationDetails} from '../locations.mjs';
 
 test('every illustrated subject has a short public-facing description and image',()=>{
  for(const [id,[title,text]] of Object.entries(illustrations)){
@@ -47,4 +47,12 @@ test('equipment is separate from actual locations, including legacy scene assign
  assert.deepEqual(sceneEquipmentIds({player:'A TIE fighter passes nearby.'}),['sh05']);
  assert.deepEqual(sceneEquipmentIds({player:'A TIE fighter passes nearby.',equipmentIllustrationIds:[]}),[]);
  assert.deepEqual(sceneEquipmentIds({equipmentIllustrationIds:['sh04','l01']}),['sh04']);
+});
+
+test('all equipment card artwork has an actual WebP alpha channel',()=>{
+ for(const id of equipmentIds){
+  const bytes=readFileSync(new URL('../'+illustrationAsset(id),import.meta.url));
+  assert.equal(bytes.toString('ascii',12,16),'VP8X',id);
+  assert(bytes[20]&0x10,'Expected alpha channel: '+id);
+ }
 });

@@ -91,3 +91,6 @@ export function withIllustrationDetails(body) {
  // Supply missing legacy descriptions; do not discard existing custom copy.
  return {...body,title:body.locationProfile&&body.title?body.title:details.title,text:body.text||details.text};
 }
+
+// Preserve the original starfield illustrations, but use isolated artwork in the app.
+export const illustrationAsset = id => 'assets/illustrations/'+(['sh02','sh03'].includes(id)?id+'-cutout':id)+'.webp';
