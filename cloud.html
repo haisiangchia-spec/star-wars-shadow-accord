@@ -23,7 +23,7 @@
 .scene-location-card .publication-switch{margin-left:8px}.scene-location-card .journal-card-copy p{line-height:1.45}
 
 .journal-card-open{display:flex;width:100%;text-align:left;border:0;background:none;margin:0;padding:3px;align-items:flex-start;gap:10px;font:inherit;color:var(--ink);white-space:normal}.journal-card-open:hover{color:var(--ink);background:#e9dfcc55}.journal-card-art{display:block;flex:0 0 90px;max-width:90px}.journal-card-art img{display:block;max-width:100%;max-height:100px;object-fit:contain}.journal-card-copy{display:block;text-align:left}.journal-card-copy strong,.journal-card-summary{display:block}.journal-card-summary{margin:3px 0;font-size:15px;line-height:1.45}.scene-material-cards .journal-card{margin:7px 0}.scene-material-cards .publication-switch{margin-left:8px}.execution-dialog .gm-private textarea,.execution-dialog .player-publication textarea{width:100%;resize:vertical}.scene-gm-notes textarea{min-height:120px}
-.scene-material-cards .journal-card{padding:10px}.journal-material-list .journal-card{margin:7px 0}.scene-card-header{display:flex;gap:10px;align-items:center;min-width:0}.scene-card-header .scene-card-art{flex:0 0 76px;max-width:76px;margin:0;min-height:0;padding:0}.scene-card-header .scene-card-art img{display:block;max-width:100%;max-height:94px;object-fit:contain}.scene-card-header .scene-card-title{flex:1;min-width:0;margin:0}.material-card .publication-title,.scene-card-title input{font-weight:700;width:100%;min-width:0}.scene-location-card .scene-card-header{display:flex;flex-direction:column;align-items:stretch;gap:6px}.scene-location-card .scene-card-header .scene-card-art{width:100%;max-width:none;flex:none;aspect-ratio:auto}.scene-location-card .scene-card-header .scene-card-art img{width:100%;height:auto;max-height:none;object-fit:contain}.scene-location-card .scene-card-title{width:100%}.scene-card-title input,.scene-material-fields textarea{display:block;margin:4px 0}.scene-material-cards .gm-notes-action{flex:none;margin:0}.scene-material-fields label{display:block}.scene-material-fields textarea{width:100%;resize:vertical;min-height:75px}.scene-material-cards .publication-actions{margin-top:5px;flex-wrap:wrap;align-items:center}.scene-material-cards .publication-switch{margin-left:0}.scene-material-cards .card-save-status:empty{display:none}
+.scene-material-cards .journal-card{padding:10px}.journal-material-list .journal-card{margin:7px 0}.journal-filters{display:flex;align-items:flex-end;flex-wrap:wrap;gap:6px}.journal-filters label{flex:1 1 135px;min-width:0;margin:0}.journal-filters label:first-child{flex-basis:220px}.journal-filters label input,.journal-filters label select{display:block;width:100%;margin:3px 0 0}.journal-filters>button{margin:0;flex:none}.journal-result-count{font-size:13px;margin:8px 0}.scene-card-header{display:flex;gap:10px;align-items:flex-start;min-width:0}.scene-card-copy{flex:1;min-width:0}.scene-card-header .scene-card-art{flex:0 0 76px;max-width:76px;width:76px;height:88px;min-height:88px;margin:0;padding:0;align-self:flex-start}.scene-card-header .scene-card-art img{display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;object-position:center top}.scene-card-header .scene-card-art[hidden]{display:none!important}.scene-card-header .scene-card-title{flex:1;min-width:0;margin:0}.material-card .publication-title,.scene-card-title input{font-weight:700;width:100%;min-width:0}.scene-location-card .scene-card-header{display:flex;flex-direction:column;align-items:stretch;gap:6px}.scene-location-card .scene-card-header .scene-card-art{width:100%;max-width:none;flex:none;height:auto;min-height:0;aspect-ratio:auto}.scene-location-card .scene-card-copy{width:100%}.scene-location-card .scene-card-header .scene-card-art img{width:100%;height:auto;max-height:none;object-fit:contain}.scene-location-card .scene-card-title{width:100%}.scene-card-title input,.scene-material-fields textarea{display:block;margin:4px 0}.scene-material-cards .gm-notes-action{flex:none;margin:0}.scene-material-fields label{display:block}.scene-material-fields textarea{width:100%;resize:vertical;min-height:75px}.scene-material-cards .publication-actions{margin-top:5px;flex-wrap:wrap;align-items:center}.scene-material-cards .publication-switch{margin-left:0}.scene-material-cards .card-save-status:empty{display:none}
 .confirmation-dialog{max-width:440px;width:calc(100% - 28px)}.confirmation-dialog .confirmation-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:16px}.confirmation-dialog .confirmation-actions button{min-height:44px;margin:0}.confirmation-dialog .confirm-action{background:var(--rust);color:#fff;border-color:var(--rust)}.confirmation-dialog p{margin:12px 0;line-height:1.5}
 .read-first [hidden]{display:none!important}.content-view-title{display:block;font-weight:700;font-size:1.05rem;line-height:1.4;margin:4px 0;overflow-wrap:anywhere}.scene-card-header .content-view-title{flex:1;min-width:0}.content-view-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;margin:8px 0}.material-notes-dialog .content-view-text{min-height:2em}.content-edit-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}.content-edit-actions>button{margin:0;min-height:44px}
 </style></head><body><h1>The Shadow Accord</h1><div class="header-meta"><small>Campaign companion</small><a href="index.html">Offline GM workspace</a></div><div id="status" role="status"></div><main id="app"></main><script type="module">
@@ -288,7 +288,8 @@ function publicationText(ep,sc,kind){
 function npcProfileId(id){return 'npc-profile:'+id}
 function sceneNpcIds(sc){const explicit=Object.keys(sc.characterIntroductions||{});const named=(pack.npcs||[]).filter(n=>n.title&&String(sc.player||'').includes(n.title)).map(n=>n.id);return [...new Set([...explicit,...named])]}
 function npcPrepared(n){for(const ep of pack.episodes||[])for(const sc of ep.scenes||[])if(sc.characterIntroductions?.[n.id])return sc.characterIntroductions[n.id];return ''}
-function publicNpc(n,v){return {kind:'npc-profile',npcId:n.id,portraitId:n.id,title:String(v.title||'').trim(),summary:String(v.summary||'').trim(),text:String(v.text||'').trim()}}
+function npcArtId(n){const key=String(n.portraitId||n.portrait_id||'').toLowerCase();return npcPortraitIds.has(key)?key:n.id}
+function publicNpc(n,v){return {kind:'npc-profile',npcId:n.id,portraitId:npcArtId(n),title:String(v.title||'').trim(),summary:String(v.summary||'').trim(),text:String(v.text||'').trim()}}
 function publicLocation(id,v){return {kind:'illustration',locationProfile:true,illustrationId:id,title:String(v.title||'').trim(),summary:String(v.summary||'').trim(),text:String(v.text||'').trim()}}
 function locationDraftKey(id){return 'draft:location:'+id}
 function locationNotesPrepared(id){const items=Array.isArray(pack.locations)?pack.locations:[];const loc=items.find(x=>x.illustrationId===id||x.id===id);return String(loc?.gm||loc?.privateNotes||'')}
@@ -312,10 +313,11 @@ async function openMaterialNotes(opts,title){
 function sceneMaterialCard(parent,ep,sc,opts){
  const card=E('div');card.className='journal-card '+opts.className;card.dataset[opts.dataKey]=opts.id;parent.append(card);
  const header=E('div');header.className='scene-card-header';card.append(header);
- const art=opts.art();if(art){art.classList.add('scene-card-art');header.append(art)}
- const title=I(header,'Title','text',opts.title);title.parentElement.className='scene-card-title';if(opts.dataKey!=='npcId'){title.parentElement.firstChild.remove();title.setAttribute('aria-label','Title')}
+ const art=opts.art();if(art){art.classList.add('scene-card-art');if(!card.classList.contains('scene-location-card'))art.querySelector('img').loading='eager';header.append(art)}
+ const copy=E('div');copy.className='scene-card-copy';header.append(copy);
+ const title=I(copy,'Title','text',opts.title);title.parentElement.className='scene-card-title';if(opts.dataKey!=='npcId'){title.parentElement.firstChild.remove();title.setAttribute('aria-label','Title')}
  const gm=iconButton('GM notes: '+opts.title,'lock',()=>openMaterialNotes(opts,title.value||opts.title));gm.classList.add('gm-notes-action');gm.title='GM notes';
- const fields=E('div');fields.className='scene-material-fields';card.append(fields);
+ const fields=E('div');fields.className='scene-material-fields';copy.append(fields);
  const txt=T(fields,'');txt.rows=4;txt.setAttribute('aria-label','Description');
  const controls=E('div');controls.className='publication-actions';card.append(controls);
  const message=E('small');message.className='card-save-status';message.setAttribute('role','status');card.append(message);
@@ -335,7 +337,7 @@ function sceneCharacterRelease(parent,ep,sc){
  for(const id of sceneNpcIds(sc)){
   const n=(pack.npcs||[]).find(x=>x.id===id);if(!n)continue;
   const key='npc-link:'+sc.id+':'+id,profileKey=npcProfileId(id);
-  sceneMaterialCard(parent,ep,sc,{id,dataKey:'npcId',className:'scene-character-card',title:n.title,label:'Publish introduction: '+n.title,original:{title:n.title,text:npcPrepared(n)},normalize:v=>publicNpc(n,v),getPublic:()=>get('reveals',profileKey),isPublished:()=>get('reveals',key),art:()=>npcPortrait(id,n.title,'compact'),public:v=>publicNpc(n,v),draftKey:'draft:'+profileKey,privateKey:'note:material:'+profileKey,prepared:[n.gm,n.role].filter(Boolean).join('\n\n'),update:async v=>{if(!await get('reveals',profileKey))throw Error('Publish this character from a scene first');await put('reveals',profileKey,releaseStamp(v),{recipient:null})},publish:async v=>{await put('reveals',profileKey,releaseStamp(v),{recipient:null});await put('reveals',key,releaseStamp({kind:'npc-link',npcId:id,episode:ep.id,order:ep.scenes.indexOf(sc)+1,title:v.title,text:''}),{recipient:null})},withdrawMessage:'Remove this character from the scene? Players will still know this character in the Journal.',withdraw:()=>removeReveal(key)})
+  sceneMaterialCard(parent,ep,sc,{id,dataKey:'npcId',className:'scene-character-card',title:n.title,label:'Publish introduction: '+n.title,original:{title:n.title,text:npcPrepared(n)},normalize:v=>publicNpc(n,v),getPublic:()=>get('reveals',profileKey),isPublished:()=>get('reveals',key),art:()=>npcPortrait(npcArtId(n),n.title,'compact'),public:v=>publicNpc(n,v),draftKey:'draft:'+profileKey,privateKey:'note:material:'+profileKey,prepared:[n.gm,n.role].filter(Boolean).join('\n\n'),update:async v=>{if(!await get('reveals',profileKey))throw Error('Publish this character from a scene first');await put('reveals',profileKey,releaseStamp(v),{recipient:null})},publish:async v=>{await put('reveals',profileKey,releaseStamp(v),{recipient:null});await put('reveals',key,releaseStamp({kind:'npc-link',npcId:id,episode:ep.id,order:ep.scenes.indexOf(sc)+1,title:v.title,text:''}),{recipient:null})},withdrawMessage:'Remove this character from the scene? Players will still know this character in the Journal.',withdraw:()=>removeReveal(key)})
  }
 }
 function playerMaterial(ep,sc){
@@ -348,9 +350,10 @@ function journalCard(x,isGM=false){
  card.className='journal-card '+(category==='Locations'?'scene-location-card':category==='Equipment'?'scene-equipment-card':category==='Characters'?'scene-character-card':'');
  const header=E('div');header.className='scene-card-header';card.append(header);
  const art=x.portraitId?npcPortrait(x.portraitId,x.title,'compact'):x.illustrationId?illustration(x.illustrationId,x.title,'compact'):null;
- if(art){art.classList.add('scene-card-art');header.append(art)}
- const title=E('strong',x.title);title.className='content-view-title';header.append(title);
- const text=E('div',x.text||x.summary||'');text.className='content-view-text';card.append(text);
+ if(art){art.classList.add('scene-card-art');if(!card.classList.contains('scene-location-card'))art.querySelector('img').loading='eager';header.append(art)}
+ const copy=E('div');copy.className='scene-card-copy';header.append(copy);
+ const title=E('strong',x.title);title.className='content-view-title';copy.append(title);
+ const text=E('div',x.text||x.summary||'');text.className='content-view-text';copy.append(text);
  if(x.knowledge||isGM&&x.edit){
   const controls=E('div');controls.className='publication-actions';card.append(controls);
   if(x.knowledge)controls.append(iconButton('View document','details',()=>{const {body}=executionDialog(x.title);body.append(knowledgeDocument(x.knowledge,x.meta||''))}));
@@ -358,30 +361,50 @@ function journalCard(x,isGM=false){
  }
  return card
 }
+// Compare player-facing copy, not the mere existence of a saved draft.
+function journalHasPrivateDraft(draft,published){
+ if(!draft)return false;if(!published)return true;
+ return ['title','text'].some(key=>String(draft[key]??'').trim()!==String(published[key]??'').trim())
+}
 function journalLibrary(panel,isGM){
- const search=I(panel,'Search journal');search.type='search';search.placeholder='Search names, places, descriptions…';
- const groups=['Locations','Equipment','Characters','Plots & Rumours'],category=dropdown(panel,'Category',['All',...groups]);
- const release=isGM?dropdown(panel,'Release status',['All','Published','Unpublished','Private draft']):null;const list=E('div');list.className='scene-material-cards journal-material-list';panel.append(list);
+ const filters=E('div');filters.className='journal-filters';panel.append(filters);
+ const search=I(filters,'Search journal');search.type='search';search.placeholder='Search names, places, descriptions…';
+ const groups=['Locations','Equipment','Characters','Plots & Rumours'],category=dropdown(filters,'Category',['All',...groups]);
+ const release=isGM?dropdown(filters,'Release status',['All','Published','Unpublished','Private draft']):null;
+ const reset=iconButton('Clear journal filters','refresh',()=>{});reset.onclick=()=>{search.value='';category.value='All';if(release)release.value='All';draw();search.focus()};filters.append(reset);
+ const list=E('div');list.className='scene-material-cards journal-material-list';panel.append(list);
+ const results=E('div');results.className='journal-result-count';results.setAttribute('role','status');panel.insertBefore(results,list);
+ const compare=new Intl.Collator('en',{sensitivity:'base',numeric:true});
  let entries=[],cards=new Map();
  function draw(){
-  list.replaceChildren();const q=search.value.toLowerCase().trim(),filtered=entries.filter(x=>(category.value==='All'||x.category===category.value)&&(!release||release.value==='All'||(release.value==='Published'?x.released:release.value==='Unpublished'?!x.released:x.draft))&&[x.title,x.text,x.id,x.category,x.search].filter(Boolean).join(' ').toLowerCase().includes(q));
-  list.append(E('small',filtered.length+' of '+entries.length+' entries'));
-  for(const group of groups){const rows=filtered.filter(x=>x.category===group).sort((a,b)=>a.title.localeCompare(b.title));if(!rows.length)continue;
-   list.append(E('h3',group+' ('+rows.length+')'));
-   for(const x of rows){let card=x.material&&cards.get(x.id);if(!card){card=E('div');card.dataset.journalId=x.id;if(x.npcId)card.dataset.npcId=x.npcId;card.tabIndex=-1;if(x.material){sceneMaterialCard(card,null,null,{...x.material,snapshot:()=>entries.find(e=>e.id===x.id)?.snapshot||x.snapshot});cards.set(x.id,card)}else card.append(journalCard(x,isGM))}
-    list.append(card);if(x.material)for(const el of card.querySelectorAll('.execution-status'))el.executionRefresh?.().catch(e=>status.textContent=e.message)
-   }
+  const q=search.value.trim().toLowerCase(),selectedCategory=category.value,selectedRelease=release?.value||'All';
+  reset.disabled=!q&&selectedCategory==='All'&&selectedRelease==='All';
+  const filtered=entries.filter(x=>{
+   if(selectedCategory!=='All'&&x.category!==selectedCategory)return false;
+   if(selectedRelease==='Published'&&!x.released||selectedRelease==='Unpublished'&&x.released||selectedRelease==='Private draft'&&!x.draft)return false;
+   const searchable=[x.title,x.text,x.summary,x.id,x.category].filter(Boolean).join(' ').toLowerCase();
+   return q.split(/\s+/).every(term=>searchable.includes(term));
+  }).sort((a,b)=>compare.compare(String(a.title??''),String(b.title??''))||compare.compare(a.id,b.id));
+  results.textContent=filtered.length+' of '+entries.length+' entries';
+  const nodes=[];
+  for(const x of filtered){
+   let card=x.material&&cards.get(x.id);
+   if(!card){card=E('div');card.dataset.journalId=x.id;if(x.npcId)card.dataset.npcId=x.npcId;card.tabIndex=-1;if(x.material){sceneMaterialCard(card,null,null,{...x.material,snapshot:()=>entries.find(e=>e.id===x.id)?.snapshot||x.snapshot});cards.set(x.id,card)}else card.append(journalCard(x,isGM))}
+   card.dataset.journalCategory=x.category;card.dataset.released=String(!!x.released);card.dataset.draft=String(!!x.draft);nodes.push(card);
+   if(x.material)for(const el of card.querySelectorAll('.execution-status'))el.executionRefresh?.().catch(e=>status.textContent=e.message)
   }
-  if(!filtered.length)list.append(E('p','No matching entries.'));
+  if(!nodes.length)nodes.push(E('p','No matching entries.'));
+  list.replaceChildren(...nodes);
  }
- search.oninput=category.onchange=draw;if(release)release.onchange=draw;
+ for(const el of [search,category,release].filter(Boolean)){el.addEventListener('input',draw);el.addEventListener('change',draw)}
+ search.addEventListener('search',draw);
  panel.setJournalEntries=x=>{entries=x;draw()};
  panel.openJournalEntry=id=>{search.value='';category.value='All';if(release)release.value='All';draw();const card=[...list.querySelectorAll('[data-journal-id]')].find(x=>x.dataset.journalId===id||x.dataset.npcId===id);if(card){card.scrollIntoView({block:'start',behavior:'smooth'});card.focus({preventScroll:true})}};return panel
 }
-function journalPlayerEntries(reveals,known,sheets){const map=new Map();for(const x of reveals){const b=withIllustrationDetails(x.body);if(b.kind==='npc-link'||b.kind==='clock'||b.kind==='task'||b.kind==='crawl'||b.kind==='scene'||b.kind==='episode'||x.id.startsWith('clock:'))continue;const npc=b.npcId||b.portraitId,cat=journalCategory(b),id=cat==='Characters'&&npc?'npc:'+String(npc).toUpperCase():b.illustrationId?'art:'+b.illustrationId:x.id;const old=map.get(id);if(old&&old.canonical&&b.kind!=='npc-profile')continue;if(old&&b.illustrationId&&(old.updatedAt||'')>(b.updatedAt||''))continue;map.set(id,{id,category:cat,title:b.title||id,text:b.text||'',summary:b.summary||'',npcId:npc?String(npc).toUpperCase():null,portraitId:b.portraitId,illustrationId:b.illustrationId,locationProfile:b.locationProfile,updatedAt:b.updatedAt,canonical:b.kind==='npc-profile',released:true})}for(const k of known||[])map.set('knowledge:'+k.id,{id:'knowledge:'+k.id,category:'Plots & Rumours',title:k.title,text:k.description,knowledge:k,meta:'Known by '+(sheets.find(s=>s.id===k.sheet_id)?.body.name||k.sheet_id),released:true});return [...map.values()]}
+function journalPlayerEntries(reveals,known,sheets){const map=new Map();for(const x of reveals){const b=withIllustrationDetails(x.body);if(b.kind==='npc-link'||b.kind==='clock'||b.kind==='task'||b.kind==='crawl'||b.kind==='scene'||b.kind==='episode'||x.id.startsWith('clock:'))continue;const npc=b.npcId||b.portraitId,cat=journalCategory(b),id=cat==='Characters'&&npc?'npc:'+String(npc).toUpperCase():b.illustrationId?'art:'+b.illustrationId:x.id;const old=map.get(id);if(old&&old.canonical&&b.kind!=='npc-profile')continue;if(old&&b.illustrationId&&(old.updatedAt||'')>(b.updatedAt||''))continue;map.set(id,{id,category:cat,title:b.title||id,text:b.text||'',summary:b.summary||'',npcId:npc?String(npc).toUpperCase():null,portraitId:b.portraitId||(cat==='Characters'?npc:null),illustrationId:b.illustrationId,locationProfile:b.locationProfile,updatedAt:b.updatedAt,canonical:b.kind==='npc-profile',released:true})}for(const k of known||[])map.set('knowledge:'+k.id,{id:'knowledge:'+k.id,category:'Plots & Rumours',title:k.title,text:k.description,knowledge:k,meta:'Known by '+(sheets.find(s=>s.id===k.sheet_id)?.body.name||k.sheet_id),released:true});return [...map.values()]}
 function journalNpcMaterial(n){
  const key=npcProfileId(n.id);
- return {id:n.id,dataKey:'npcId',className:'scene-character-card',title:n.title,original:{title:n.title,text:npcPrepared(n)},art:()=>npcPortrait(n.id,n.title,'compact'),privateKey:'note:material:'+key,prepared:[n.gm,n.role].filter(Boolean).join('\n\n'),draftKey:'draft:'+key,public:v=>publicNpc(n,v),normalize:v=>publicNpc(n,v),isPublished:()=>get('reveals',key),update:v=>put('reveals',key,releaseStamp(v),{recipient:null}),sceneOnly:true}
+ return {id:n.id,dataKey:'npcId',className:'scene-character-card',title:n.title,original:{title:n.title,text:npcPrepared(n)},art:()=>npcPortrait(npcArtId(n),n.title,'compact'),privateKey:'note:material:'+key,prepared:[n.gm,n.role].filter(Boolean).join('\n\n'),draftKey:'draft:'+key,public:v=>publicNpc(n,v),normalize:v=>publicNpc(n,v),isPublished:()=>get('reveals',key),update:v=>put('reveals',key,releaseStamp(v),{recipient:null}),sceneOnly:true}
 }
 function journalArtMaterial(id){
  const details=illustrationDetails(id);
@@ -394,8 +417,8 @@ function gmNpcRoster(){
  async function refresh(){
   const t=++generation;const [r,d,k]=await Promise.all([table('reveals').select('id,body').eq('campaign_id',cid()),table('gm_records').select('id,body').eq('campaign_id',cid()).like('id','draft:%'),table('investigation_knowledge').select('*').eq('campaign_id',cid())]);if(t!==generation)return;
   const reveals=check(r),drafts=check(d),known=check(k),released=journalPlayerEntries(reveals,known,[]),map=new Map(released.map(x=>[x.id,x]));
-  for(const n of pack.npcs||[]){const id='npc:'+n.id,old=map.get(id),draft=drafts.find(x=>x.id==='draft:'+npcProfileId(n.id))?.body;map.set(id,{...old,id,npcId:n.id,category:'Characters',title:draft?.title||old?.title||n.title,text:draft?.text??old?.text??npcPrepared(n),portraitId:n.id,released:!!old,draft:!!draft,search:n.gm,snapshot:[!!old,reveals.find(x=>x.id===npcProfileId(n.id))?.body,draft],material:journalNpcMaterial(n)})}
-  for(const id of illustrationIds){const key='art:'+id,old=map.get(key),draft=drafts.find(x=>x.id===locationDraftKey(id))?.body;map.set(key,{...old,...(draft||old||illustrationDetails(id)),id:key,category:illustrationCategory(id),illustrationId:id,released:!!old,draft:!!draft,snapshot:[!!old,reveals.filter(x=>x.body?.illustrationId===id&&x.id.startsWith('art:')).sort((a,b)=>(b.body.updatedAt||'').localeCompare(a.body.updatedAt||''))[0]?.body,draft],material:journalArtMaterial(id)})}
+  for(const n of pack.npcs||[]){const id='npc:'+n.id,old=map.get(id),draft=drafts.find(x=>x.id==='draft:'+npcProfileId(n.id))?.body;map.set(id,{...old,id,npcId:n.id,category:'Characters',title:draft?.title??old?.title??n.title,text:draft?.text??old?.text??npcPrepared(n),portraitId:npcArtId(n),released:!!old,draft:journalHasPrivateDraft(draft,old),search:n.gm,snapshot:[!!old,reveals.find(x=>x.id===npcProfileId(n.id))?.body,draft],material:journalNpcMaterial(n)})}
+  for(const id of illustrationIds){const key='art:'+id,old=map.get(key),draft=drafts.find(x=>x.id===locationDraftKey(id))?.body;map.set(key,{...old,...(draft||old||illustrationDetails(id)),id:key,category:illustrationCategory(id),illustrationId:id,released:!!old,draft:journalHasPrivateDraft(draft,old),snapshot:[!!old,reveals.filter(x=>x.body?.illustrationId===id&&x.id.startsWith('art:')).sort((a,b)=>(b.body.updatedAt||'').localeCompare(a.body.updatedAt||''))[0]?.body,draft],material:journalArtMaterial(id)})}
   for(const item of [...(pack.clues||[]),...(pack.conclusions||[]),...(pack.rumours||[]),...(pack.rumors||[])]){const matches=known.filter(k=>k.target===item.id||k.source_id===item.id||k.title===item.title);const id='prepared:'+item.id;map.set(id,{id,category:'Plots & Rumours',title:item.title||item.id,text:'',search:JSON.stringify(item),released:matches.length>0,edit:()=>executionJump('Private investigation registry',item.id)})}
   panel.setJournalEntries([...map.values()])
  }

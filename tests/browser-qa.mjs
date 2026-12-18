@@ -222,8 +222,14 @@ try{
      const equipmentCard=material.locator('.scene-equipment-card');await assertView(equipmentCard);
      assert.equal(await equipmentCard.locator('.content-view-title').innerText(),'Imperial fighter');
      await equipmentCard.locator('img').evaluate(img=>img.decode());
-     const equipmentLayout=await equipmentCard.locator('.scene-card-header').evaluate(header=>({imageRight:header.querySelector('.scene-card-art').getBoundingClientRect().right,titleLeft:header.querySelector('.content-view-title').getBoundingClientRect().left}));
-     assert(equipmentLayout.imageRight<=equipmentLayout.titleLeft,'Equipment image should sit beside the title');
+     async function assertThumbnail(card){
+       const image=card.locator('.scene-card-art img');await image.scrollIntoViewIfNeeded();await image.evaluate(img=>img.decode());
+       const geometry=await card.locator('.scene-card-header').evaluate(header=>{const art=header.querySelector('.scene-card-art'),a=art.getBoundingClientRect(),t=header.querySelector('.content-view-title').getBoundingClientRect(),d=header.querySelector('.content-view-text').getBoundingClientRect(),im=art.querySelector('img');return {width:a.width,height:a.height,natural:im.naturalWidth,right:a.right,titleLeft:t.left,textLeft:d.left,top:a.top,textTop:d.top,bottom:a.bottom}});
+       assert(geometry.natural>0&&geometry.width>=60&&geometry.height>=60,'Thumbnail must load and have a visible size');
+       assert(geometry.right<=geometry.titleLeft&&geometry.right<=geometry.textLeft,'Thumbnail must sit left of title and description');
+       assert(geometry.textTop<geometry.bottom,'Description starts alongside thumbnail');
+     }
+     await assertThumbnail(equipmentCard);
      await equipmentCard.getByRole('switch').click();
      assert((await page.evaluate(()=>window.qaJournal())).some(x=>x.id==='art:sh05'&&x.category==='Equipment'));
      assert.equal(await material.getByRole('textbox',{name:'Card summary',exact:true}).count(),0);
@@ -235,7 +241,7 @@ try{
      assert(Math.abs(locationLayout.width-locationLayout.imageWidth)<1,'Location art should fill the card width');
      assert(locationLayout.imageBottom<=locationLayout.titleTop,'Location title should be below the image');
      const characterLayout=await material.locator('.scene-character-card .scene-card-header').evaluate(header=>{const art=header.querySelector('.scene-card-art').getBoundingClientRect(),title=header.querySelector('.content-view-title').getBoundingClientRect();return {imageRight:art.right,titleLeft:title.left}});
-     assert(characterLayout.imageRight<=characterLayout.titleLeft,'Character art remains beside the title');
+     assert(characterLayout.imageRight<=characterLayout.titleLeft,'Character art remains beside the title');await assertThumbnail(material.locator('.scene-character-card'));
      for(const card of await material.locator('.journal-card').all()){
        assert.equal(await card.locator('.publication-actions > .gm-notes-action').count(),1);
        assert.equal(await card.locator('.publication-actions > button[aria-label="Save"] + .gm-notes-action').count(),1);
@@ -345,12 +351,55 @@ try{
      const journalEquipment=journal.locator('[data-journal-id="art:sh05"] .scene-equipment-card');
      const journalLocation=journal.locator('[data-journal-id="art:l02"] .scene-location-card');
      const journalCharacter=journal.locator('[data-journal-id="npc:N01"] .scene-character-card');
-     await assertView(journalEquipment);await assertView(journalLocation);await assertView(journalCharacter);
+     await assertView(journalEquipment);await assertView(journalLocation);await assertView(journalCharacter);await assertThumbnail(journalEquipment);await assertThumbnail(journalCharacter);
      assert.equal(await journalEquipment.getByRole('switch').getAttribute('aria-checked'),'true');
      assert(await journalEquipment.getByRole('switch').isDisabled());
+     const journalPanel=journal.locator('..'),categoryFilter=journalPanel.getByRole('combobox',{name:'Category',exact:true}),releaseFilter=journalPanel.getByRole('combobox',{name:'Release status',exact:true}),journalSearch=journalPanel.getByRole('searchbox',{name:'Search journal'}),clearFilters=journalPanel.getByRole('button',{name:'Clear journal filters'});
+     const journalTitles=()=>journal.locator('[data-journal-id] .content-view-title').allTextContents();
+     const alphabetical=async()=>{const names=await journalTitles();assert.deepEqual(names,[...names].sort(new Intl.Collator('en',{sensitivity:'base',numeric:true}).compare),'Journal is globally A–Z')};
+     await alphabetical();
+     await categoryFilter.selectOption('Equipment');
+     assert((await journal.locator('[data-journal-id]').count())>1);
+     assert.equal(await journal.locator('[data-journal-id]:not([data-journal-category="Equipment"])').count(),0);
+     await releaseFilter.selectOption('Published');
+     assert.deepEqual(await journalTitles(),['Imperial fighter']);
+     await releaseFilter.selectOption('Unpublished');
+     assert.equal(await journal.locator('[data-journal-id][data-released="true"]').count(),0);
+     assert((await journalTitles()).includes('Republic patrol fighter'));
+     await releaseFilter.selectOption('All');
+     await journalSearch.fill('IMPERIAL FIGHTER');
+     assert.deepEqual(await journalTitles(),['Imperial fighter']);
+     await journalSearch.fill('no such journal entry');
+     assert.equal(await journal.locator('[data-journal-id]').count(),0);
+     assert(await journal.getByText('No matching entries.').isVisible());
+     await clearFilters.click();await alphabetical();await assertThumbnail(journalEquipment);await assertThumbnail(journalCharacter);
+     assert.equal(await categoryFilter.inputValue(),'All');
+     assert.equal(await releaseFilter.inputValue(),'All');
+     assert.equal(await journalSearch.inputValue(),'');
+     await releaseFilter.selectOption('Private draft');
+     assert.equal(await journalEquipment.count(),0,'Identical published copy is not a private draft');
+     await clearFilters.click();
+     const privateEquipment=journal.locator('[data-journal-id="art:sh04"] .scene-equipment-card');
+     await startEdit(privateEquipment);await privateEquipment.locator('textarea').fill('A private patrol fighter revision.');
+     await privateEquipment.getByRole('button',{name:'Save',exact:true}).click();await assertView(privateEquipment);
+     await page.waitForFunction(()=>document.querySelector('[data-journal-id="art:sh04"]')?.dataset.draft==='true');
+     await releaseFilter.selectOption('Private draft');
+     assert.equal(await privateEquipment.count(),1);
+     assert.equal(await journalEquipment.count(),0);
+     await clearFilters.click();
+
      await startEdit(journalEquipment);await journalEquipment.locator('textarea').fill('Revised fighter description.');
      await journalEquipment.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Save & publish');
      await assertView(journalEquipment);assert.equal((await page.evaluate(()=>window.qaRecords())).shared['art:E01-S01:sh05'].text,'Revised fighter description.');
+     await startEdit(journalEquipment);await journalEquipment.getByRole('textbox',{name:'Title',exact:true}).fill('Aardvark fighter');
+     await journalEquipment.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Save & publish');
+     await page.waitForFunction(()=>document.querySelector('.journal-material-list [data-journal-id]')?.dataset.journalId==='art:sh05');
+     await alphabetical();
+     await startEdit(journalEquipment);await journalEquipment.getByRole('textbox',{name:'Title',exact:true}).fill('Imperial fighter');
+     await journalEquipment.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Save & publish');
+     await page.waitForFunction(()=>document.querySelector('.journal-material-list [data-journal-id]')?.dataset.journalId!=='art:sh05');
+     await alphabetical();
+
      await openNotes(journalEquipment,'Imperial fighter');await notesModal.getByRole('textbox',{name:'GM-only information'}).fill('SECRET fighter notes');await notesModal.getByRole('button',{name:'Save GM notes'}).click();await closeNotes();
      assert.equal((await page.evaluate(()=>window.qaRecords())).private['note:material:location:sh05'],'SECRET fighter notes');
      await page.getByRole('button',{name:'Adventure',exact:true}).click();await page.locator('.scene-nav select').selectOption('0');
