@@ -31,7 +31,21 @@ import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2
 import {groups,actions,rating,attribute,roll,resistance,normalize,stressChange,enteredResult,resistanceCost} from './rules.mjs';
 import {concepts,validateConcept,buildConcept,fixed} from './concepts.mjs';
 import {createReadBatcher,createLazyGroups,buildScenePlotIndex} from './loading.mjs';
-import {pcSlotLabel,trustLabel,relationshipValue} from './relationships.mjs?v=template-labels-20261218';
+import {trustLabel,relationshipValue} from './relationships.mjs';
+// Keep the display labels in this HTML revision so an older cached module cannot restore numbered slots.
+const protagonistTemplates=Object.freeze({PC01:'Veteran',PC02:'Defector',PC03:'Survivor'});
+function pcSlotLabel(row){
+ const id=String(row.id||''),name=String(row.body?.name||'').trim();
+ const key=id.replace(/^PC0*(\d+)$/i,(_,n)=>'PC'+n.padStart(2,'0'));
+ const template=protagonistTemplates[key]||String(row.body?.template_name||row.body?.archetype||'Character');
+ // Reservation is not character confirmation. Stable record keys never change.
+ if(row.body?.slot_reserved||!name)return template;
+ if(row.body?.concept_id)return name;
+ // Previously confirmed/imported named sheets may predate concept_id.
+ if(row.owner_id&&!/^The (Veteran|Defector|Survivor)$/i.test(name))return name;
+ return template;
+}
+
 import {trackerDefaults,trackerRule,validateTracker,trackerGroups,isStrategyReveal,campaignTrackerReveals,sceneTrackerReveals,trackerDescription,trackerConfig,trackerContentChanged,restoreTrackerContent} from './trackers.mjs';
 import {plotCatalog,scenePlotItems,plotOriginal,plotPublicCopy,plotReferenceKey,plotDraftKey,plotRevealKey,previewKnowledge,knowledgeCardKey,samplePrivateKnowledge} from './plots.mjs';
 import {preparedCharacterDescription,visibleCharacterDescription} from './characters.mjs';
