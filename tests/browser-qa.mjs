@@ -34,7 +34,8 @@ records.set('strategy-state',{day:0,clocks:{FC01:{ticks:2,size:8,active:true}}})
 const qaSheets=[{id:'PC01',body:{name:'The Veteran'},owner_id:'user-1'},{id:'PC02',body:{name:'The Defector'},owner_id:'user-2'}];
 const qaKnown=[{id:'event-1',sheet_id:'PC01',title:'Veteran private lead',description:'A private veteran observation.',kind:'note',day:0,document_style:'plain'},{id:'event-1',sheet_id:'PC02',title:'Defector private lead',description:'A private defector observation.',kind:'note',day:0,document_style:'D05'}];
 records.set('note:E01-S01','SECRET legacy personal note');
-get=async(t,id)=>(t==='reveals'?shared:records).get(id);
+const qaReadCalls=[],qaLoaded=[];
+window.qaReadCalls=()=>qaReadCalls.slice();window.qaLoaded=()=>qaLoaded.slice();
 put=async(t,id,body)=>{
  (t==='reveals'?shared:records).set(id,structuredClone(body));
  if(t==='gm_records'&&(id.startsWith('tracker-config:')||id.startsWith('clock:'))){
@@ -52,19 +53,19 @@ window.qaRecords=()=>({private:Object.fromEntries(records),shared:Object.fromEnt
 window.qaPlayerAdventure=()=>{const box=E('div');renderPlayerAdventure(box,[...shared].map(([id,body])=>({id,body})));return [...box.querySelectorAll('.journal-card')].map(c=>({className:c.className,title:c.querySelector('.content-view-title')?.textContent}))};
 window.qaJournal=()=>journalPlayerEntries([...shared].map(([id,body])=>({id,body})),[],[]);
 shared.set('art:episode:E01',{kind:'illustration',title:'Adelphi',illustrationId:'l01',episode:'E01',order:0,text:''});
-db={from(t){if(t==='system_pressure'||t==='faction_status')return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:[]}).then(resolve)}};if(t==='character_sheets'||t==='investigation_knowledge'){return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:t==='character_sheets'?qaSheets:qaKnown}).then(resolve)}}}if(['reveals','gm_records','investigation_knowledge'].includes(t)){const map=t==='reveals'?shared:t==='gm_records'?records:new Map();let prefix='';return {select(){return this},eq(){return this},like(k,v){prefix=v.replace('%','');return this},then(resolve){return Promise.resolve({data:[...map].filter(([id])=>id.startsWith(prefix)).map(([id,body])=>({id,body,recipient:null}))}).then(resolve)}}}return {select(){return this},eq(){return Promise.resolve({data:[{campaign_id:'fixture-campaign',role:'gm'}]})},in(){return Promise.resolve({data:[{id:'fixture-campaign',title:'The Last Directive'}]})}}}};
+db={from(t){if(t==='system_pressure'||t==='faction_status')return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:[]}).then(resolve)}};if(t==='character_sheets'||t==='investigation_knowledge'){return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:t==='character_sheets'?qaSheets:qaKnown}).then(resolve)}}}if(['reveals','gm_records','investigation_knowledge'].includes(t)){const map=t==='reveals'?shared:t==='gm_records'?records:new Map();let prefix='',ids=null;return {select(){return this},eq(){return this},like(k,v){prefix=v.replace('%','');return this},in(k,v){ids=v;return this},then(resolve){qaReadCalls.push({table:t,prefix,ids});return Promise.resolve({data:[...map].filter(([id])=>id.startsWith(prefix)&&(!ids||ids.includes(id))).map(([id,body])=>({id,body,recipient:null}))}).then(resolve)}}}return {select(){return this},eq(){return Promise.resolve({data:[{campaign_id:'fixture-campaign',role:'gm'}]})},in(){return Promise.resolve({data:[{id:'fixture-campaign',title:'The Last Directive'}]})}}}};
 user={id:'fixture-gm'};
-gm=async function(){
-pack={factions:[{id:'FC01',title:'Campaign objective',size:8,completion:'Objective complete'}],organizations:[{id:'F01',title:'Example faction'}],characters:qaSheets.map(s=>({id:s.id,name:s.body.name})),episodes:[{id:'E01',title:"Dead Man's Cargo",gm:'SECRET GM overview',scenes:[
+const qaPack={factions:[{id:'FC01',title:'Campaign objective',size:8,completion:'Objective complete'}],organizations:[{id:'F01',title:'Example faction'}],characters:qaSheets.map(s=>({id:s.id,name:s.body.name})),episodes:[{id:'E01',title:"Dead Man's Cargo",gm:'SECRET GM overview',scenes:[
 {id:'E01-S01',title:'Adelphi briefing',player:'Recover authenticated records.',gm:'SECRET GM briefing',equipmentIllustrationIds:['sh05'],rumourIds:['RUM1'],characterIntroductions:{N01:'A New Republic officer.'}},
 {id:'E01-S02',title:'Karthos arrival',player:'Someone lives here.',gm:'Establish access.'},
 {id:'E01-S03',title:'Communications tower',player:'Orders bear Halvek authorization.',gm:'SECRET external operator',clocks:[{id:'E01-C01',size:6,title:'Garrison alerted',trigger:'Security detects intrusion',completion:'Mobilize defenders'},{id:'E01-C02',size:4,title:'Recover encrypted archive',trigger:'Protected download',completion:'Unlock C001'},{id:'E01-C03',size:4,title:'Remote archive purge',trigger:'External operator detects intrusion',completion:'SECRET erase records'}],consequences:[{clock:'E01-C02',delta:2,label:'Standard download progress +2'}]}
 ]}],rumours:[{id:'RUM1',title:'Port chatter',playerDescription:'A freighter has missed its expected arrival.',gm:'SECRET source'}],clues:[{id:'C001',title:'Dead commander’s codes',source:'SECRET terminal',supports:'R01'},{id:'C099',title:'Unrelated evidence',gm:'SECRET unrelated'}],conclusions:[{id:'R01',title:'Military assets redirected'}],npcs:[{id:'N01',title:'Agent Example',gm:'SECRET NPC background'},{id:'N02',title:'Kael Rauth',gm:'SECRET hidden allegiance'},{id:'NEW01',title:'Unfamiliar contact',role:'SECRET private role',gm:'SECRET private notes'}]};
-await strategyTrackers();gmNpcRoster();const guide=S('Episode guide'),sel=dropdown(guide,'Episode',['E01']),scenes=E('div');guide.append(scenes);
-let sceneIndex=0,renderVersion=0;
-${scene}
-await display();
-};
+records.set('pack',qaPack);
+const originalTrackers=strategyTrackers,originalRoster=gmNpcRoster;
+strategyTrackers=async()=>{qaLoaded.push('trackers');return originalTrackers()};
+gmNpcRoster=()=>{qaLoaded.push('roster');return originalRoster()};
+const skipPanel=name=>async()=>{qaLoaded.push(name)};
+strategyPanel=skipPanel('state');factionTurnPanel=skipPanel('factions');investigationPanel=skipPanel('investigation');continuityPanel=skipPanel('continuity');pressurePanel=skipPanel('pressure');personalStoryPanel=skipPanel('personal');crewPanel=skipPanel('crew');shipUpgradePanel=skipPanel('upgrade');maintenancePanel=skipPanel('maintenance');gmCharacterSheets=skipPanel('characters');rollInbox=skipPanel('rolls');downtimePanel=skipPanel('downtime');venturePanel=skipPanel('ventures');gmHistory=skipPanel('history');gmInvitations=skipPanel('invites');
 await choose();
 `;
 html=html.replace(startup,()=>fixture);
@@ -80,7 +81,7 @@ try{
    await page.route('**/*',async route=>{
      const u=new URL(route.request().url());
      if(u.href===base){return route.fulfill({contentType:'text/html',body:html})}
-     if(u.pathname.endsWith('/rules.mjs')||u.pathname.endsWith('/concepts.mjs')||u.pathname.endsWith('/locations.mjs')||u.pathname.endsWith('/characters.mjs')||u.pathname.endsWith('/plots.mjs')||u.pathname.endsWith('/trackers.mjs')){
+     if(u.pathname.endsWith('/rules.mjs')||u.pathname.endsWith('/concepts.mjs')||u.pathname.endsWith('/locations.mjs')||u.pathname.endsWith('/characters.mjs')||u.pathname.endsWith('/plots.mjs')||u.pathname.endsWith('/trackers.mjs')||u.pathname.endsWith('/loading.mjs')){
        return route.fulfill({contentType:'text/javascript',body:await readFile(u.pathname.split('/').pop(),'utf8')});
      }
      if(u.hostname==='cdn.jsdelivr.net'&&u.pathname.includes('supabase-js')){
@@ -98,6 +99,13 @@ try{
    const prefix=(live?'published':'local')+'-'+width;
    await page.screenshot({path:'qa-results/'+prefix+'-selector.png',fullPage:true});
    await card.click();
+   await page.locator('.scene-nav select').waitFor({state:'visible'});
+   await page.locator('.episode-header .publication-switch').first().waitFor({state:'visible'});
+   assert.deepEqual(await page.evaluate(()=>window.qaLoaded()),[],'Adventure must be ready without loading any other tab');
+   assert.equal(await page.locator('[data-group="strategy"].app-panel').count(),0);
+   const initialReads=await page.evaluate(()=>window.qaReadCalls());
+   assert(initialReads.length<=4,'Adventure card reads should be batched: '+JSON.stringify(initialReads));
+
    await page.locator('.scene-nav select').waitFor({state:'visible'});
    assert.equal(await page.locator('.story-guide .shared-scene').count(),1);
    assert.equal(await page.getByRole('button',{name:'Read full episode narrative',exact:true}).count(),0);
@@ -246,7 +254,8 @@ try{
      assert((await page.evaluate(()=>window.qaJournal())).some(x=>x.id==='art:sh05'&&x.category==='Equipment'));
      await material.getByRole('button',{name:'Plots & Rumours',exact:true}).click();
      const plotsPanel=page.locator('.app-panel').filter({has:page.getByRole('heading',{name:'Plots & Rumours',exact:true})});
-     assert.equal(await plotsPanel.getByRole('combobox',{name:'Scene',exact:true}).inputValue(),'E01-S01');
+     await plotsPanel.getByRole('combobox',{name:'Scene',exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('[data-group=strategy] select')&&[...document.querySelectorAll('[data-group=strategy] select')].some(s=>s.value==='E01-S01'));assert.equal(await plotsPanel.getByRole('combobox',{name:'Scene',exact:true}).inputValue(),'E01-S01');
+     assert.deepEqual((await page.evaluate(()=>window.qaLoaded())).filter(x=>x==='roster'||x==='trackers').sort(),['roster','trackers']);
      const plotCard=plotsPanel.locator('[data-plot-id=RUM1]');await assertView(plotCard);
      const plotOriginal='A freighter has missed its expected arrival.';
      assert.equal(await plotCard.locator('.content-view-title').innerText(),'Port chatter');
@@ -408,6 +417,7 @@ try{
      await page.screenshot({path:'qa-results/'+prefix+'-execution.png',fullPage:true});
      await page.getByRole('button',{name:'Compendium',exact:true}).click();
      const journal=page.locator('.app-panel').filter({has:page.getByRole('heading',{name:'Compendium',exact:true})}).locator('.journal-material-list');
+     assert.equal((await page.evaluate(()=>window.qaLoaded())).filter(x=>x==='roster').length,1);assert(!(await page.evaluate(()=>window.qaLoaded())).includes('crew'));
      const journalEquipment=journal.locator('[data-journal-id="art:sh05"] .scene-equipment-card');
      const journalLocation=journal.locator('[data-journal-id="art:l02"] .scene-location-card');
      const journalCharacter=journal.locator('[data-journal-id="npc:N01"] .scene-character-card');
