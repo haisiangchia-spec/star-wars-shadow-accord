@@ -126,6 +126,9 @@ try{
    assert.equal(await page.locator('.story-guide > .shared-scene + .episode-clock-section').count(),1);
    assert.equal(await page.locator('.story-guide + details > summary').innerText(),'Episode resolution');
    assert.equal(await page.locator('.story-guide + details').getByText('Record before moving on',{exact:true}).count(),0);
+   assert.equal(await page.locator('summary').filter({hasText:/^Episode downtime$/}).count(),0);
+   assert.equal(await page.locator('.story-guide + details').getByText(/Next prepared episode|Read next episode narrative|Episode resolution and conditional consequences|Post-adventure downtime/).count(),0);
+
 
    assert.equal(await overview.getByRole('button',{name:'GM notes: Player Briefing'}).count(),1);
 
@@ -433,6 +436,9 @@ try{
      assert.deepEqual(await episodeResolution.locator('[data-resolution-id]').evaluateAll(rows=>rows.map(r=>r.dataset.resolutionId)),['E01-W1']);
      assert.deepEqual(await episodeResolution.locator('.resolution-consequences h5').allTextContents(),['Campaign clocks']);
      assert.equal(await episodeResolution.locator('.resolution-venture-category').count(),0);
+     assert.equal(await episodeResolution.getByRole('button',{name:'Activate ventures',exact:true}).count(),1);
+     assert.equal(await module.locator('summary').filter({hasText:/^Episode downtime$/}).count(),0);
+
 
      assert.equal(await module.locator('.module-chapter').first().locator(':scope > .publication-clocks').count(),0);
      await tower.getByRole('button',{name:'Edit Recover encrypted archive (4)',exact:true}).click();
@@ -611,8 +617,9 @@ try{
      await openNotes(adventureEquipment,'Imperial fighter');assert.equal(await notesModal.getByRole('textbox',{name:'GM-only information'}).inputValue(),'SECRET fighter notes');await closeNotes();
      assert.equal(await page.getByRole('button',{name:'Activate ventures',exact:true}).count(),0,'No scene venture activation');
      await page.locator('.scene-nav select').selectOption('2');
-     const sceneDowntime=page.locator('details').filter({has:page.locator('summary').filter({hasText:/^Episode downtime$/})});
-     await sceneDowntime.locator('summary').click();
+     const sceneDowntime=page.locator('.story-guide + details');
+     assert.equal(await sceneDowntime.locator('summary').innerText(),'Episode resolution');
+     if(!await sceneDowntime.evaluate(d=>d.open))await sceneDowntime.locator('summary').click();
      const activate=sceneDowntime.getByRole('button',{name:'Activate ventures',exact:true});await activate.waitFor({state:'visible'});await activate.click();await chooseConfirmation('Activate');
      await sceneDowntime.getByRole('button',{name:'Ventures activated ✓'}).waitFor({state:'visible'});assert(await sceneDowntime.getByRole('button',{name:'Ventures activated ✓'}).isDisabled());
      await page.getByRole('button',{name:'Ventures',exact:true}).first().click();
