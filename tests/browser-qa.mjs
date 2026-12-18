@@ -70,7 +70,7 @@ const originalTrackers=strategyTrackers,originalRoster=gmNpcRoster;
 strategyTrackers=async()=>{qaLoaded.push('trackers');return originalTrackers()};
 gmNpcRoster=()=>{qaLoaded.push('roster');return originalRoster()};
 const skipPanel=name=>async()=>{qaLoaded.push(name)};
-strategyPanel=skipPanel('state');factionTurnPanel=skipPanel('factions');investigationPanel=skipPanel('investigation');continuityPanel=skipPanel('continuity');pressurePanel=skipPanel('pressure');personalStoryPanel=skipPanel('personal');crewPanel=skipPanel('crew');shipUpgradePanel=skipPanel('upgrade');maintenancePanel=skipPanel('maintenance');gmCharacterSheets=skipPanel('characters');rollInbox=skipPanel('rolls');downtimePanel=skipPanel('downtime');gmHistory=skipPanel('history');gmInvitations=skipPanel('invites');
+strategyPanel=skipPanel('state');factionTurnPanel=skipPanel('factions');investigationPanel=skipPanel('investigation');continuityPanel=skipPanel('continuity');personalStoryPanel=skipPanel('personal');crewPanel=skipPanel('crew');shipUpgradePanel=skipPanel('upgrade');maintenancePanel=skipPanel('maintenance');gmCharacterSheets=skipPanel('characters');rollInbox=skipPanel('rolls');downtimePanel=skipPanel('downtime');gmHistory=skipPanel('history');gmInvitations=skipPanel('invites');
 await choose();
 `;
 html=html.replace(startup,()=>fixture);
@@ -507,6 +507,7 @@ try{
      assert.equal(await cards.count(),2);
      assert.equal(await trackerPanel.locator('[data-tracker-id^="scene:"]').count(),0);
      assert.equal(await trackerPanel.locator('option[value="Scene clocks"],option[value="System pressure"],option[value="Strategic ratings"]').count(),0);
+     assert.equal(await page.getByRole('heading',{name:'System Heat and Wanted Levels',exact:true}).count(),0);
      await plotsPanel.getByRole('combobox',{name:'Scene',exact:true}).selectOption('E01-S03');assert.equal(await plotsPanel.locator('[data-plot-id="C001"]').count(),1);assert.equal(await plotsPanel.locator('[data-plot-id="RUM1"]').count(),0);
      await plotsPanel.getByRole('combobox',{name:'Scene',exact:true}).selectOption('All');
      assert(!JSON.stringify(state.shared).includes('SECRET'));

@@ -63,3 +63,8 @@ test('linked shifts participate in tracker validation, change detection and reve
  assert.throws(()=>validateTracker(invalid([{target:'scene:E01-C01',delta:1},{target:'scene:E01-C01',delta:2}])));
  assert.throws(()=>validateTracker(invalid([{target:'unknown',delta:1}])));
 });
+
+test('retired Heat, Wanted and reduction reveals never appear in the player Campaign tab',()=>{
+ const rows=['campaign:FC02','faction:F01','heat:Tatooine','wanted:Tatooine','reduction:Tatooine'].map(k=>({id:'tracker:'+k,body:{kind:'tracker'}}));
+ assert.deepEqual(campaignTrackerReveals(rows),rows.slice(0,2));
+});
