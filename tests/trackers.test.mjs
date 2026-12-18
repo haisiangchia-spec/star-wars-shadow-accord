@@ -51,3 +51,15 @@ test('clock content has a description and reverting does not reset publication',
  const restored=restoreTrackerContent(edited,original);
  assert.equal(restored.published,true);assert(!trackerContentChanged(restored,original));assert.notEqual(restored.rules,original.rules);
 });
+
+test('linked shifts participate in tracker validation, change detection and revert',()=>{
+ const spec={key:'scene:E01-C02',title:'Recover archive',min:0,max:4};
+ const original=trackerDefaults(spec),edited={...original,rules:original.rules.map(r=>({...r,effects:[{target:'scene:E01-C01',delta:1}]}))};
+ assert.equal(validateTracker(edited),edited);
+ assert(trackerContentChanged(edited,original));
+ assert(!trackerContentChanged(restoreTrackerContent(edited,original),original));
+ const invalid=effects=>({...edited,rules:edited.rules.map(r=>({...r,effects}))});
+ assert.throws(()=>validateTracker(invalid([{target:'campaign:FC02',delta:0}])));
+ assert.throws(()=>validateTracker(invalid([{target:'scene:E01-C01',delta:1},{target:'scene:E01-C01',delta:2}])));
+ assert.throws(()=>validateTracker(invalid([{target:'unknown',delta:1}])));
+});
