@@ -397,14 +397,14 @@ try{
      const state=await page.evaluate(()=>window.qaRecords());
      assert.equal(state.shared['clock:E01-C02'].text,'4/4');
      assert.equal(state.shared['tracker:scene:E01-C02'].consequences[0].text,'Unlock C001');
-     await page.getByRole('button',{name:'Strategy',exact:true}).click();
-     const trackerPanel=page.locator('.app-panel').filter({has:page.getByRole('heading',{name:'Trackers',exact:true})});
+     await page.getByRole('button',{name:'Campaign',exact:true}).click();
+     const trackerPanel=page.locator('.app-panel').filter({has:page.getByRole('heading',{name:'Campaign clocks',exact:true})});
      await trackerPanel.getByRole('combobox',{name:'Group',exact:true}).selectOption('Scene clocks');
      const trackerCard=trackerPanel.locator('[data-tracker-id="scene:E01-C02"]');await trackerCard.getByText('Triggered: Unlock C001',{exact:true}).waitFor();
      await trackerCard.getByRole('button',{name:'Edit Recover encrypted archive',exact:true}).click();
      const trackerDialog=page.getByRole('dialog',{name:'Recover encrypted archive'});
      await trackerDialog.getByRole('textbox',{name:'Consequence',exact:true}).fill('The archive is ready.');
-     await trackerDialog.getByRole('button',{name:'Save tracker',exact:true}).click();await chooseConfirmation('Confirm');await trackerDialog.waitFor({state:'detached'});
+     await trackerDialog.getByRole('button',{name:'Save clock',exact:true}).click();await chooseConfirmation('Confirm');await trackerDialog.waitFor({state:'detached'});
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['tracker:scene:E01-C02'].consequences[0].text,'The archive is ready.');
      await trackerCard.getByRole('switch').click();await chooseConfirmation('Unpublish');
      assert(!('tracker:scene:E01-C02' in (await page.evaluate(()=>window.qaRecords())).shared));
@@ -422,7 +422,7 @@ try{
      const journalLocation=journal.locator('[data-journal-id="art:l02"] .scene-location-card');
      const journalCharacter=journal.locator('[data-journal-id="npc:N01"] .scene-character-card');
      await assertView(journalEquipment);await assertView(journalLocation);await assertView(journalCharacter);
-     await page.getByRole('button',{name:'Strategy',exact:true}).click();
+     await page.getByRole('button',{name:'Campaign',exact:true}).click();
      const journalPlot=plotsPanel.locator('[data-journal-id="prepared:RUM1"] .scene-plot-card');await assertView(journalPlot);
      await plotsPanel.getByRole('button',{name:'Preview character journal',exact:true}).click();
      const preview=page.getByRole('dialog',{name:'Character journal preview'}),previewList=preview.locator('.journal-material-list');

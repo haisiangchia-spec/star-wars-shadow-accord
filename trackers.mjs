@@ -11,8 +11,8 @@ export function trackerDefaults(spec){
  return {title,min,max,description,published,rules};
 }
 export function validateTracker(config){
- if(!config.title.trim())throw Error('Enter a player-visible tracker title.');
- if(!Number.isInteger(config.min)||!Number.isInteger(config.max)||config.min>=config.max)throw Error('Invalid tracker range.');
+ if(!config.title.trim())throw Error('Enter a player-visible clock title.');
+ if(!Number.isInteger(config.min)||!Number.isInteger(config.max)||config.min>=config.max)throw Error('Invalid clock range.');
  const ids=new Set();
  for(const r of config.rules){if(!r.id||ids.has(r.id)||!Number.isInteger(r.at)||r.at<config.min||r.at>config.max||!['up','down'].includes(r.direction)||!r.text.trim())throw Error('Each consequence needs a unique ID, valid threshold and text.');ids.add(r.id)}
  return config;
