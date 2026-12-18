@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
-import {illustrations,sceneLocationIds,locationRevealKeys,withIllustrationDetails} from '../locations.mjs';
+import {illustrations,illustrationCategory,sceneEquipmentIds,sceneLocationIds,locationRevealKeys,withIllustrationDetails} from '../locations.mjs';
 
 test('every illustrated subject has a short public-facing description and image',()=>{
  for(const [id,[title,text]] of Object.entries(illustrations)){
@@ -37,4 +37,14 @@ test('edited location title and public description are retained on publication',
  const body=withIllustrationDetails({illustrationId:'l03',locationProfile:true,title:'Depot entrance',text:'Revised public description.'});
  assert.equal(body.title,'Depot entrance');
  assert.equal(body.text,'Revised public description.');
+});
+
+test('equipment is separate from actual locations, including legacy scene assignments',()=>{
+ assert.equal(illustrationCategory('sh05'),'Equipment');
+ assert.equal(illustrationCategory('in01'),'Locations');
+ assert.equal(illustrationCategory('l19'),'Locations');
+ assert.deepEqual(sceneEquipmentIds({id:'E01-S01',locationIllustrationIds:['l01','sh05','sh05','unknown']}),['sh05']);
+ assert.deepEqual(sceneEquipmentIds({player:'A TIE fighter passes nearby.'}),['sh05']);
+ assert.deepEqual(sceneEquipmentIds({player:'A TIE fighter passes nearby.',equipmentIllustrationIds:[]}),[]);
+ assert.deepEqual(sceneEquipmentIds({equipmentIllustrationIds:['sh04','l01']}),['sh04']);
 });

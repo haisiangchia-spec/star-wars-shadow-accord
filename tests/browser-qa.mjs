@@ -39,15 +39,15 @@ window.qaOpenModule=()=>openEpisodeModule(pack.episodes[0]);
 window.qaRecords=()=>({private:Object.fromEntries(records),shared:Object.fromEntries(shared)});
 window.qaJournal=()=>journalPlayerEntries([...shared].map(([id,body])=>({id,body})),[],[]);
 shared.set('art:episode:E01',{kind:'illustration',title:'Adelphi',illustrationId:'l01',episode:'E01',order:0,text:''});
-db={from(t){return {select(){return this},eq(){return Promise.resolve({data:[{campaign_id:'fixture-campaign',role:'gm'}]})},in(){return Promise.resolve({data:[{id:'fixture-campaign',title:'The Last Directive'}]})}}}};
+db={from(t){if(['reveals','gm_records','investigation_knowledge'].includes(t)){const map=t==='reveals'?shared:t==='gm_records'?records:new Map();let prefix='';return {select(){return this},eq(){return this},like(k,v){prefix=v.replace('%','');return this},then(resolve){return Promise.resolve({data:[...map].filter(([id])=>id.startsWith(prefix)).map(([id,body])=>({id,body,recipient:null}))}).then(resolve)}}}return {select(){return this},eq(){return Promise.resolve({data:[{campaign_id:'fixture-campaign',role:'gm'}]})},in(){return Promise.resolve({data:[{id:'fixture-campaign',title:'The Last Directive'}]})}}}};
 user={id:'fixture-gm'};
 gm=async function(){
 pack={episodes:[{id:'E01',title:"Dead Man's Cargo",gm:'SECRET GM overview',scenes:[
-{id:'E01-S01',title:'Adelphi briefing',player:'Recover authenticated records.',gm:'SECRET GM briefing',characterIntroductions:{N01:'A New Republic officer.'}},
+{id:'E01-S01',title:'Adelphi briefing',player:'Recover authenticated records.',gm:'SECRET GM briefing',equipmentIllustrationIds:['sh05'],characterIntroductions:{N01:'A New Republic officer.'}},
 {id:'E01-S02',title:'Karthos arrival',player:'Someone lives here.',gm:'Establish access.'},
 {id:'E01-S03',title:'Communications tower',player:'Orders bear Halvek authorization.',gm:'SECRET external operator',clocks:[{id:'E01-C01',size:6,title:'Garrison alerted',trigger:'Security detects intrusion',completion:'Mobilize defenders'},{id:'E01-C02',size:4,title:'Recover encrypted archive',trigger:'Protected download',completion:'Unlock C001'},{id:'E01-C03',size:4,title:'Remote archive purge',trigger:'External operator detects intrusion',completion:'SECRET erase records'}],consequences:[{clock:'E01-C02',delta:2,label:'Standard download progress +2'}]}
 ]}],npcs:[{id:'N01',title:'Agent Example',gm:'SECRET NPC background'}]};
-const guide=S('Episode guide'),sel=dropdown(guide,'Episode',['E01']),scenes=E('div');guide.append(scenes);
+gmNpcRoster();const guide=S('Episode guide'),sel=dropdown(guide,'Episode',['E01']),scenes=E('div');guide.append(scenes);
 let sceneIndex=0,renderVersion=0;
 ${scene}
 await display();
@@ -73,7 +73,7 @@ try{
      if(u.hostname==='cdn.jsdelivr.net'&&u.pathname.includes('supabase-js')){
        return route.fulfill({contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},body:'export function createClient(){throw new Error("QA must not use real authentication")}'});
      }
-     if(/\/assets\/(illustrations\/l0[12]|portraits\/n01)\.webp$/.test(u.pathname))return route.fulfill({contentType:'image/webp',body:await readFile(u.pathname.slice(u.pathname.lastIndexOf('/assets/')+1))});
+     if(/\/assets\/(illustrations\/(?:l0[123]|sh05)|portraits\/n01)\.webp$/.test(u.pathname))return route.fulfill({contentType:'image/webp',body:await readFile(u.pathname.slice(u.pathname.lastIndexOf('/assets/')+1))});
      return route.abort();
    });
    await page.goto(base);
@@ -217,6 +217,13 @@ try{
      assert(!(await page.evaluate(()=>window.qaJournal())).some(x=>x.id==='art:l02'));
      await roomSwitch.click();
      assert.equal(await material.locator('.scene-character-card').count(),1);
+     const equipmentCard=material.locator('.scene-equipment-card');await assertView(equipmentCard);
+     assert.equal(await equipmentCard.locator('.content-view-title').innerText(),'Imperial fighter');
+     await equipmentCard.locator('img').evaluate(img=>img.decode());
+     const equipmentLayout=await equipmentCard.locator('.scene-card-header').evaluate(header=>({imageRight:header.querySelector('.scene-card-art').getBoundingClientRect().right,titleLeft:header.querySelector('.content-view-title').getBoundingClientRect().left}));
+     assert(equipmentLayout.imageRight<=equipmentLayout.titleLeft,'Equipment image should sit beside the title');
+     await equipmentCard.getByRole('switch').click();
+     assert((await page.evaluate(()=>window.qaJournal())).some(x=>x.id==='art:sh05'&&x.category==='Equipment'));
      assert.equal(await material.getByRole('textbox',{name:'Card summary',exact:true}).count(),0);
      assert.equal(await material.locator('.scene-material-fields label').count(),0);
      assert.equal(await material.getByRole('textbox',{name:'Description',exact:true}).count(),0);
@@ -329,6 +336,22 @@ try{
      assert.equal(state.shared['clock:E01-C02'].text,'4/4');
      assert(!JSON.stringify(state.shared).includes('SECRET'));
      await page.screenshot({path:'qa-results/'+prefix+'-execution.png',fullPage:true});
+     await page.getByRole('button',{name:'Journal',exact:true}).click();
+     const journal=page.locator('.journal-material-list');
+     const journalEquipment=journal.locator('[data-journal-id="art:sh05"] .scene-equipment-card');
+     const journalLocation=journal.locator('[data-journal-id="art:l02"] .scene-location-card');
+     const journalCharacter=journal.locator('[data-journal-id="npc:N01"] .scene-character-card');
+     await assertView(journalEquipment);await assertView(journalLocation);await assertView(journalCharacter);
+     assert.equal(await journalEquipment.getByRole('switch').getAttribute('aria-checked'),'true');
+     assert(await journalEquipment.getByRole('switch').isDisabled());
+     await startEdit(journalEquipment);await journalEquipment.locator('textarea').fill('Revised fighter description.');
+     await journalEquipment.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Save & publish');
+     await assertView(journalEquipment);assert.equal((await page.evaluate(()=>window.qaRecords())).shared['art:E01-S01:sh05'].text,'Revised fighter description.');
+     await openNotes(journalEquipment,'Imperial fighter');await notesModal.getByRole('textbox',{name:'GM-only information'}).fill('SECRET fighter notes');await notesModal.getByRole('button',{name:'Save GM notes'}).click();await closeNotes();
+     assert.equal((await page.evaluate(()=>window.qaRecords())).private['note:material:location:sh05'],'SECRET fighter notes');
+     await page.getByRole('button',{name:'Adventure',exact:true}).click();await page.locator('.scene-nav select').selectOption('0');
+     const adventureEquipment=page.locator('.story-guide .scene-equipment-card');await assertView(adventureEquipment);assert.equal(await adventureEquipment.locator('.content-view-text').innerText(),'Revised fighter description.');
+     await openNotes(adventureEquipment,'Imperial fighter');assert.equal(await notesModal.getByRole('textbox',{name:'GM-only information'}).inputValue(),'SECRET fighter notes');await closeNotes();
      assert.deepEqual(errors,[]);
      console.log('GM publication QA passed: private draft, release, withdrawal, cross-guide state and clock isolation');
    }

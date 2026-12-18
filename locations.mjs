@@ -38,7 +38,9 @@ export const illustrations = Object.freeze({
 
 export const illustrationNames = Object.freeze(Object.fromEntries(Object.entries(illustrations).map(([id,[name]])=>[id,name])));
 export const illustrationIds = new Set(Object.keys(illustrations));
-const locationIds = new Set(Object.keys(illustrations).filter(id=>!id.startsWith('sh')));
+export const equipmentIds = new Set(Object.keys(illustrations).filter(id=>id.startsWith('sh')));
+export const locationIds = new Set(Object.keys(illustrations).filter(id=>!equipmentIds.has(id)));
+export const illustrationCategory = id => equipmentIds.has(id) ? 'Equipment' : 'Locations';
 
 // Carry forward the established scene artwork assignments, allowing multiple
 // locations within a scene. A private pack may explicitly override the list.
@@ -59,6 +61,16 @@ export function sceneLocationIds(scene) {
  const defaults=match?sceneLocations[match[1]]?.[Number(match[2])-1]||[]:[];
  const explicit=Array.isArray(scene.locationIllustrationIds)?scene.locationIllustrationIds:defaults;
  return [...new Set(explicit.filter(id=>locationIds.has(id)))];
+}
+// Accept legacy artwork assignments as well as an explicit equipment list.
+// Mentioned craft with a known name can also be featured in the read-aloud.
+export function sceneEquipmentIds(scene) {
+ if(!scene)return [];
+ const explicit=Array.isArray(scene.equipmentIllustrationIds)?scene.equipmentIllustrationIds:null;
+ const legacy=Array.isArray(scene.locationIllustrationIds)?scene.locationIllustrationIds:[];
+ const names=String(scene.player||'').toLowerCase();
+ const mentioned=[...equipmentIds].filter(id=>names.includes(illustrationNames[id].toLowerCase())||(id==='sh05'&&/\btie[ -]fighter\b/i.test(names)));
+ return [...new Set([...legacy,...(explicit??mentioned)].filter(id=>equipmentIds.has(id)))];
 }
 const legacyOverview={E01:'l01',E02:'l06',E03:'l09',E04:'l12',E05:'l14',E06:'l16',E08:'l18',E09:'l19',E10:'l20'};
 export function locationRevealKeys(ep,scene,id) {
