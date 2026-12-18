@@ -26,3 +26,6 @@ insert into public.memberships(campaign_id,user_id,role) values
 - Signing out clears private screen; password is never persisted by app.
 - Reveal changes appear on player view within polling interval.
 - Keep all backups and unrevealed media outside the public repository.
+
+## NPC relationships and PC reservations
+After the player onboarding, character revision and personal story SQL modules are installed, apply `backend/npc-card-relationships.sql`. It preserves the existing relationship records and service-only character confirmation function, adds authenticated PC-slot reservation, and exposes only the owning player's numeric relationship ratings for published NPCs. Never expose the private schema in the API settings.

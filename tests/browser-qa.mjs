@@ -50,11 +50,12 @@ removeReveal=async id=>shared.delete(id);
 window.qaBusy=()=>busy;
 window.qaOpenModule=()=>openEpisodeModule(pack.episodes[0]);
 window.qaRecords=()=>({private:Object.fromEntries(records),shared:Object.fromEntries(shared)});
+window.qaRelationshipPreview=slot=>{const rows=[...shared].map(([id,body])=>({id,body})),rel=[...records.values()].filter(x=>x?.sheet===slot&&x?.npc&&Number.isInteger(x.trust));const box=E('div');renderPlayerAdventure(box,rows,rel);return {adventure:box.textContent,journal:journalPlayerEntries(rows,[],[],rel).find(x=>x.id==='npc:N01')?.relationship}};
 window.qaPlayerAdventure=()=>{const box=E('div');renderPlayerAdventure(box,[...shared].map(([id,body])=>({id,body})));return [...box.querySelectorAll('.journal-card')].map(c=>({className:c.className,title:c.querySelector('.content-view-title')?.textContent}))};
 window.qaPlayerTracks=()=>{const adventure=E('div'),campaign=E('div'),rows=[...shared].map(([id,body])=>({id,body}));renderPlayerAdventure(adventure,rows);renderPlayerTrackers(campaign,rows);return {adventure:adventure.textContent,campaign:campaign.textContent}};
 window.qaJournal=()=>journalPlayerEntries([...shared].map(([id,body])=>({id,body})),[],[]);
 shared.set('art:episode:E01',{kind:'illustration',title:'Adelphi',illustrationId:'l01',episode:'E01',order:0,text:''});
-db={from(t){if(t==='system_pressure'||t==='faction_status')return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:[]}).then(resolve)}};if(t==='character_sheets'||t==='investigation_knowledge'){return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:t==='character_sheets'?qaSheets:qaKnown}).then(resolve)}}}if(['reveals','gm_records','investigation_knowledge'].includes(t)){const map=t==='reveals'?shared:t==='gm_records'?records:new Map();let prefix='',ids=null;return {select(){return this},eq(){return this},like(k,v){prefix=v.replace('%','');return this},in(k,v){ids=v;return this},then(resolve){qaReadCalls.push({table:t,prefix,ids});return Promise.resolve({data:[...map].filter(([id])=>id.startsWith(prefix)&&(!ids||ids.includes(id))).map(([id,body])=>({id,body,recipient:null}))}).then(resolve)}}}return {select(){return this},eq(){return Promise.resolve({data:[{campaign_id:'fixture-campaign',role:'gm'}]})},in(){return Promise.resolve({data:[{id:'fixture-campaign',title:'The Last Directive'}]})}}}};
+db={rpc(name,args){if(name==='save_npc_relationships'){for(const x of args.p_changes)records.set('relationship:'+x.sheet+':'+args.p_npc,{sheet:x.sheet,npc:args.p_npc,trust:x.trust});return Promise.resolve({data:null})}throw Error('Unexpected RPC '+name)},from(t){if(t==='system_pressure'||t==='faction_status')return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:[]}).then(resolve)}};if(t==='character_sheets'||t==='investigation_knowledge'){return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:t==='character_sheets'?qaSheets:qaKnown}).then(resolve)}}}if(['reveals','gm_records','investigation_knowledge'].includes(t)){const map=t==='reveals'?shared:t==='gm_records'?records:new Map();let prefix='',ids=null;return {select(){return this},eq(){return this},like(k,v){prefix=v.replace('%','');return this},in(k,v){ids=v;return this},then(resolve){qaReadCalls.push({table:t,prefix,ids});return Promise.resolve({data:[...map].filter(([id])=>id.startsWith(prefix)&&(!ids||ids.includes(id))).map(([id,body])=>({id,body,recipient:null}))}).then(resolve)}}}return {select(){return this},eq(){return Promise.resolve({data:[{campaign_id:'fixture-campaign',role:'gm'}]})},in(){return Promise.resolve({data:[{id:'fixture-campaign',title:'The Last Directive'}]})}}}};
 user={id:'fixture-gm'};
 const qaPack={factions:[{id:'FC01',title:'Campaign objective',size:8,completion:'Objective complete'}],organizations:[{id:'F01',title:'Example faction'}],characters:qaSheets.map(s=>({id:s.id,name:s.body.name})),episodes:[{id:'E01',title:"Dead Man's Cargo",gm:'SECRET GM overview',scenes:[
 {id:'E01-S01',title:'Adelphi briefing',player:'Recover authenticated records.',gm:'SECRET GM briefing',equipmentIllustrationIds:['sh05'],rumourIds:['RUM1'],characterIntroductions:{N01:'A New Republic officer.'}},
@@ -82,7 +83,7 @@ try{
    await page.route('**/*',async route=>{
      const u=new URL(route.request().url());
      if(u.href===base){return route.fulfill({contentType:'text/html',body:html})}
-     if(u.pathname.endsWith('/rules.mjs')||u.pathname.endsWith('/concepts.mjs')||u.pathname.endsWith('/locations.mjs')||u.pathname.endsWith('/characters.mjs')||u.pathname.endsWith('/plots.mjs')||u.pathname.endsWith('/trackers.mjs')||u.pathname.endsWith('/loading.mjs')){
+     if(u.pathname.endsWith('/rules.mjs')||u.pathname.endsWith('/concepts.mjs')||u.pathname.endsWith('/locations.mjs')||u.pathname.endsWith('/characters.mjs')||u.pathname.endsWith('/plots.mjs')||u.pathname.endsWith('/trackers.mjs')||u.pathname.endsWith('/loading.mjs')||u.pathname.endsWith('/relationships.mjs')){
        return route.fulfill({contentType:'text/javascript',body:await readFile(u.pathname.split('/').pop(),'utf8')});
      }
      if(u.hostname==='cdn.jsdelivr.net'&&u.pathname.includes('supabase-js')){
@@ -105,7 +106,7 @@ try{
    assert.deepEqual(await page.evaluate(()=>window.qaLoaded()),[],'Adventure must be ready without loading any other tab');
    assert.equal(await page.locator('[data-group="strategy"].app-panel').count(),0);
    const initialReads=await page.evaluate(()=>window.qaReadCalls());
-   assert(initialReads.length<=4,'Adventure card reads should be batched: '+JSON.stringify(initialReads));
+   assert(initialReads.length<=5,'Adventure card reads should be batched: '+JSON.stringify(initialReads));
 
    await page.locator('.scene-nav select').waitFor({state:'visible'});
    assert.equal(await page.locator('.story-guide .shared-scene').count(),1);
@@ -325,6 +326,7 @@ try{
      await startEdit(roomCard);assert(await roomCard.getByRole('button',{name:'Revert to original'}).isDisabled());await roomCard.getByRole('button',{name:'Cancel edit'}).click();
      const npcCard=material.locator('[data-npc-id="N01"]');
      await assertView(npcCard);await startEdit(npcCard);await npcCard.getByRole('textbox',{name:'Description'}).fill('Updated public character description.');
+     await npcCard.getByRole('combobox',{name:'PC1',exact:true}).selectOption('2');await npcCard.getByRole('combobox',{name:'PC2',exact:true}).selectOption('-1');
      await npcCard.getByRole('button',{name:'Save',exact:true}).click();
      await openNotes(npcCard,'Agent Example');
      dialog=page.locator('dialog.execution-dialog');
@@ -337,6 +339,8 @@ try{
      await npcCard.getByRole('switch').click();
      cardState=await page.evaluate(()=>window.qaRecords());
      assert.equal(cardState.shared['npc-profile:N01'].text,'Updated public character description.');
+     assert.equal(cardState.private['relationship:PC01:N01'].trust,2);assert.equal(cardState.private['relationship:PC02:N01'].trust,-1);assert(!('relationship' in cardState.shared['npc-profile:N01']));
+     const p1=await page.evaluate(()=>window.qaRelationshipPreview('PC01')),p2=await page.evaluate(()=>window.qaRelationshipPreview('PC02'));assert.equal(p1.journal,2);assert.equal(p2.journal,-1);assert(p1.adventure.includes('Relationship: +2'));assert(!p1.adventure.includes('Relationship: −1'));assert(p2.adventure.includes('Relationship: −1'));
      const playerMaterials=await page.evaluate(()=>window.qaPlayerAdventure());
      const charIndex=playerMaterials.findIndex(c=>c.title==='Agent Example'),equipmentIndex=playerMaterials.findIndex(c=>c.title==='Imperial fighter');assert(charIndex>=0&&equipmentIndex>charIndex,'Published equipment follows characters in player Adventure');assert.equal(playerMaterials.findIndex(c=>c.title==='Port chatter'),-1,'Plot moved to Strategy');
      assert.equal(cardState.private['note:material:npc-profile:N01'],'SECRET revised NPC background');
@@ -344,7 +348,7 @@ try{
      await npcCard.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Save & publish');
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['npc-profile:N01'].text,'A revised public character description.');
      await assertView(npcCard);await startEdit(npcCard);await npcCard.getByRole('button',{name:'Revert to original'}).click();await chooseConfirmation('Revert & publish');await assertView(npcCard);
-     assert.equal((await page.evaluate(()=>window.qaRecords())).shared['npc-profile:N01'].text,'A New Republic officer.');
+     assert.equal((await page.evaluate(()=>window.qaRecords())).shared['npc-profile:N01'].text,'A New Republic officer.');assert.equal((await page.evaluate(()=>window.qaRecords())).private['relationship:PC01:N01'].trust,2);
      await startEdit(npcCard);assert(await npcCard.getByRole('button',{name:'Revert to original'}).isDisabled());await npcCard.getByRole('button',{name:'Cancel edit'}).click();
      assert(!JSON.stringify(cardState.shared).includes('SECRET'));
      await startEdit(text);await text.locator('textarea').fill('Briefing approved for players.');
