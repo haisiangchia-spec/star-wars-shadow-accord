@@ -53,6 +53,7 @@ window.qaRecords=()=>({private:Object.fromEntries(records),shared:Object.fromEnt
 window.qaRelationshipPreview=slot=>{const rows=[...shared].map(([id,body])=>({id,body})),rel=[...records.values()].filter(x=>x?.sheet===slot&&x?.npc&&Number.isInteger(x.trust));const box=E('div');renderPlayerAdventure(box,rows,rel);return {adventure:box.textContent,journal:journalPlayerEntries(rows,[],[],rel).find(x=>x.id==='npc:N01')?.relationship}};
 window.qaPlayerAdventure=()=>{const box=E('div');renderPlayerAdventure(box,[...shared].map(([id,body])=>({id,body})));return [...box.querySelectorAll('.journal-card')].map(c=>({className:c.className,title:c.querySelector('.content-view-title')?.textContent}))};
 window.qaPersonalTrackers=async()=>{pack.personalClocks=[{id:'PCLOCK-QA',title:'Personal objective',sheet:'PC01',size:6,initial:2,playerDescription:'Private quest description'}];await strategyTrackerRefresh();const a=E('div'),b=E('div'),rows=[{id:'tracker:personal:A',body:{kind:'tracker',title:'Veteran objective',sheet:'PC01',min:0,max:6,value:2,active:true}},{id:'tracker:personal:B',body:{kind:'tracker',title:'Other objective',sheet:'PC02',min:0,max:6,value:1,active:true}}];renderPlayerTrackers(a,rows,qaSheets.filter(x=>x.id==='PC01'));renderPlayerTrackers(b,rows,qaSheets.filter(x=>x.id==='PC02'));return {a:a.textContent,b:b.textContent}};
+window.qaPersonalReady=async()=>{records.set('tracker-config:personal:PCLOCK-QA',{title:'Personal objective',description:'Private quest description',min:0,max:6,published:false,rules:[{id:'completion',at:6,direction:'up',text:'Personal development resolved',share:true}]});await strategyTrackerRefresh()};
 window.qaPlayerTracks=()=>{const adventure=E('div'),campaign=E('div'),rows=[...shared].map(([id,body])=>({id,body}));renderPlayerAdventure(adventure,rows);renderPlayerTrackers(campaign,rows);return {adventure:adventure.textContent,campaign:campaign.textContent}};
 window.qaJournal=()=>journalPlayerEntries([...shared].map(([id,body])=>({id,body})),[],[]);
 shared.set('art:episode:E01',{kind:'illustration',title:'Adelphi',illustrationId:'l01',episode:'E01',order:0,text:''});
@@ -430,7 +431,7 @@ try{
      assert.equal(await towerResolution.locator('[data-resolution-id="E01-C1"] .resolution-apply').innerText(),'+1');
      assert.equal(await towerResolution.locator('[data-resolution-id]:not(:has(.resolution-reference)), [data-resolution-id]:not(:has(.resolution-apply))').count(),0);
      assert.equal(await towerResolution.locator('[data-resolution-id="E01-W1"]').count(),0);
-     assert.deepEqual(await towerResolution.locator('.resolution-consequences h5').allTextContents(),['Campaign clocks','Episode and scene clocks']);
+     assert.deepEqual(await towerResolution.locator('.resolution-consequences h5').allTextContents(),['Campaign clocks','Episode and scene clocks','Plots & Rumours']);
      const episodeResolution=module.locator('.episode-clock-section + details');
      await episodeResolution.locator('summary').click();
      await episodeResolution.locator('[data-resolution-id="E01-W1"]').waitFor();
@@ -634,6 +635,12 @@ try{
      await personalPanel.getByRole('combobox',{name:'Group',exact:true}).selectOption('Personal quests');
      const personalCard=personalPanel.locator('[data-tracker-id="personal:PCLOCK-QA"]');
      await personalCard.getByText('Personal quest · Veteran',{exact:true}).waitFor();assert(await personalCard.getByRole('switch',{name:'Publish Personal objective'}).isDisabled());
+     await page.evaluate(()=>window.qaPersonalReady());
+     await personalCard.locator('[role="switch"][aria-label="Publish Personal objective"]:not([disabled])').waitFor();
+     assert(await personalCard.getByRole('switch',{name:'Activate Personal objective',exact:true}).isEnabled());
+     await personalCard.getByRole('button',{name:'Edit Personal objective',exact:true}).click();
+     await page.locator('dialog.execution-dialog').getByText('Consequences',{exact:true}).waitFor();
+     await page.locator('dialog.execution-dialog').getByRole('button',{name:'Close',exact:true}).click();
      assert.deepEqual(errors,[]);
      console.log('GM publication QA passed: private draft, release, withdrawal, cross-guide state and clock isolation');
    }
