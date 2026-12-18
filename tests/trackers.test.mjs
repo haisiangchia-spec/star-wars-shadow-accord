@@ -68,3 +68,15 @@ test('retired Heat, Wanted and reduction reveals never appear in the player Camp
  const rows=['campaign:FC02','faction:F01','heat:Tatooine','wanted:Tatooine','reduction:Tatooine'].map(k=>({id:'tracker:'+k,body:{kind:'tracker'}}));
  assert.deepEqual(campaignTrackerReveals(rows),rows.slice(0,2));
 });
+
+test('prepared campaign rules survive revert and editable activation effects',()=>{
+ const rules=[{...trackerRule('midpoint',4,'up','Pressure rises')},{...trackerRule('completion',8,'up','A crisis begins'),effects:[{target:'campaign:FC14',action:'activate'},{target:'campaign:FC01',delta:-2,unfinished:true}]}];
+ const spec={key:'campaign:FC06',title:'Frontier instability',min:0,max:8,rules};
+ const original=trackerDefaults(spec);
+ assert.equal(validateTracker(original),original);
+ assert.deepEqual(original.rules[1].effects,rules[1].effects);
+ const changed={...original,rules:original.rules.map(r=>({...r,effects:r.effects?.map(e=>({...e,unfinished:false}))}))};
+ assert(trackerContentChanged(changed,original));
+ assert(!trackerContentChanged(restoreTrackerContent(changed,original),original));
+ assert.notEqual(original.rules[1].effects,rules[1].effects);
+});

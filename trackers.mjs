@@ -7,14 +7,14 @@ export function trackerDefaults(spec){
  else if(group==='heat')rules=[trackerRule('heat4',4,'up','Local attention is increasing. Authorities may scrutinize further activity.'),trackerRule('heat8',8,'up','Heat has filled: Wanted increases where possible and Heat rolls over.')];
  else if(group==='wanted')rules=[trackerRule('wanted1',1,'up','The crew is wanted in this system.'),trackerRule('wanted2',2,'up','Increased enforcement attention makes operating here riskier.'),trackerRule('wanted3',3,'up','The crew faces serious enforcement attention.'),trackerRule('wanted4',4,'up','Maximum Wanted level: major enforcement response is possible; the GM reviews the warship consequence.')];
  else if(group==='reduction')rules=[trackerRule('reduction8',8,'up','Reduction complete: Wanted decreases by one level and the reduction clock resets.')];
- else rules=[trackerRule('completion',max,'up',completion||'The clock is complete. The situation has changed.',true)];
+ else rules=spec.rules?.map(r=>({...r,effects:r.effects?.map(e=>({...e}))}))||[trackerRule('completion',max,'up',completion||'The clock is complete. The situation has changed.',true)];
  return {title,min,max,description:description||trackerDescription(key,title),published,rules};
 }
 export function validateTracker(config){
  if(!config.title.trim())throw Error('Enter a player-visible clock title.');
  if(!Number.isInteger(config.min)||!Number.isInteger(config.max)||config.min>=config.max)throw Error('Invalid clock range.');
  const ids=new Set();
- for(const r of config.rules){if(!r.id||ids.has(r.id)||!Number.isInteger(r.at)||r.at<config.min||r.at>config.max||!['up','down'].includes(r.direction)||!r.text.trim())throw Error('Each consequence needs a unique ID, valid threshold and text.');ids.add(r.id);const targets=new Set();for(const effect of r.effects||[]){if(!/^(scene|campaign):[\w-]+$/.test(effect.target)||targets.has(effect.target)||![-3,-2,-1,1,2,3,5].includes(effect.delta))throw Error('Each linked clock needs a unique target and valid adjustment.');targets.add(effect.target)}}
+ for(const r of config.rules){if(!r.id||ids.has(r.id)||!Number.isInteger(r.at)||r.at<config.min||r.at>config.max||!['up','down'].includes(r.direction)||!r.text.trim())throw Error('Each consequence needs a unique ID, valid threshold and text.');ids.add(r.id);const targets=new Set();for(const effect of r.effects||[]){if(!/^(scene|campaign):[\w-]+$/.test(effect.target)||targets.has(effect.target)||!(effect.action==='activate'&&config.min===0&&effect.target.startsWith('campaign:')||[-3,-2,-1,1,2,3,5].includes(effect.delta)))throw Error('Each linked clock needs a unique target and valid adjustment.');targets.add(effect.target)}}
  return config;
 }
 export function trackerGroups(specs,group,search='',publication='All'){
@@ -62,7 +62,7 @@ export function trackerConfig(spec,saved){
  return saved?{...original,...saved,description:saved.description||original.description}:original;
 }
 export function trackerContentChanged(value,original){
- const content=x=>({title:x.title.trim(),description:x.description.trim(),rules:(x.rules||[]).map(r=>({id:r.id,at:r.at,direction:r.direction,text:r.text.trim(),share:!!r.share,effects:(r.effects||[]).map(e=>({target:e.target,delta:e.delta}))}))});
+ const content=x=>({title:x.title.trim(),description:x.description.trim(),rules:(x.rules||[]).map(r=>({id:r.id,at:r.at,direction:r.direction,text:r.text.trim(),share:!!r.share,effects:(r.effects||[]).map(e=>({target:e.target,delta:e.delta,action:e.action,unfinished:!!e.unfinished}))}))});
  return JSON.stringify(content(value))!==JSON.stringify(content(original));
 }
 export function restoreTrackerContent(current,original){
