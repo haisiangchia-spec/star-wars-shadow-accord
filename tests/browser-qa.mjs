@@ -30,11 +30,21 @@ const startup='const inviteToken=new URLSearchParams(location.hash.slice(1)).get
 assert(html.includes(startup),'Startup anchor changed');
 const fixture=`
 const records=new Map(),shared=new Map();
+records.set('strategy-state',{day:0,clocks:{FC01:{ticks:2,size:8,active:true}}});
 const qaSheets=[{id:'PC01',body:{name:'The Veteran'},owner_id:'user-1'},{id:'PC02',body:{name:'The Defector'},owner_id:'user-2'}];
 const qaKnown=[{id:'event-1',sheet_id:'PC01',title:'Veteran private lead',description:'A private veteran observation.',kind:'note',day:0,document_style:'plain'},{id:'event-1',sheet_id:'PC02',title:'Defector private lead',description:'A private defector observation.',kind:'note',day:0,document_style:'D05'}];
 records.set('note:E01-S01','SECRET legacy personal note');
 get=async(t,id)=>(t==='reveals'?shared:records).get(id);
-put=async(t,id,body)=>(t==='reveals'?shared:records).set(id,structuredClone(body));
+put=async(t,id,body)=>{
+ (t==='reveals'?shared:records).set(id,structuredClone(body));
+ if(t==='gm_records'&&(id.startsWith('tracker-config:')||id.startsWith('clock:'))){
+  const key=id.startsWith('tracker-config:')?id.slice(15):'scene:'+id.slice(6),cfg=records.get('tracker-config:'+key);if(!cfg)return;
+  const old=records.get('tracker-state:'+key)||{fired:{},value:null},source=key.startsWith('scene:')?records.get('clock:'+key.slice(6)):key.startsWith('campaign:')?records.get('strategy-state').clocks[key.slice(9)]:{ticks:0};
+  const value=source?.ticks??null,active=value!==null,fired={...old.fired};
+  for(const r of cfg.rules){if(active&&r.direction==='up'&&value>=r.at&&(old.value===null||old.value<r.at)&&!fired[r.id])fired[r.id]=1}
+  records.set('tracker-state:'+key,{value,active,fired});if(cfg.published)shared.set('tracker:'+key,{kind:'tracker',title:cfg.title,text:cfg.description,min:cfg.min,max:cfg.max,value,active,consequences:cfg.rules.filter(r=>r.share&&fired[r.id]).map(r=>({id:r.id,text:r.text,count:fired[r.id]}))});else shared.delete('tracker:'+key)
+ }
+};
 removeReveal=async id=>shared.delete(id);
 window.qaBusy=()=>busy;
 window.qaOpenModule=()=>openEpisodeModule(pack.episodes[0]);
@@ -42,15 +52,15 @@ window.qaRecords=()=>({private:Object.fromEntries(records),shared:Object.fromEnt
 window.qaPlayerAdventure=()=>{const box=E('div');renderPlayerAdventure(box,[...shared].map(([id,body])=>({id,body})));return [...box.querySelectorAll('.journal-card')].map(c=>({className:c.className,title:c.querySelector('.content-view-title')?.textContent}))};
 window.qaJournal=()=>journalPlayerEntries([...shared].map(([id,body])=>({id,body})),[],[]);
 shared.set('art:episode:E01',{kind:'illustration',title:'Adelphi',illustrationId:'l01',episode:'E01',order:0,text:''});
-db={from(t){if(t==='character_sheets'||t==='investigation_knowledge'){return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:t==='character_sheets'?qaSheets:qaKnown}).then(resolve)}}}if(['reveals','gm_records','investigation_knowledge'].includes(t)){const map=t==='reveals'?shared:t==='gm_records'?records:new Map();let prefix='';return {select(){return this},eq(){return this},like(k,v){prefix=v.replace('%','');return this},then(resolve){return Promise.resolve({data:[...map].filter(([id])=>id.startsWith(prefix)).map(([id,body])=>({id,body,recipient:null}))}).then(resolve)}}}return {select(){return this},eq(){return Promise.resolve({data:[{campaign_id:'fixture-campaign',role:'gm'}]})},in(){return Promise.resolve({data:[{id:'fixture-campaign',title:'The Last Directive'}]})}}}};
+db={from(t){if(t==='system_pressure'||t==='faction_status')return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:[]}).then(resolve)}};if(t==='character_sheets'||t==='investigation_knowledge'){return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:t==='character_sheets'?qaSheets:qaKnown}).then(resolve)}}}if(['reveals','gm_records','investigation_knowledge'].includes(t)){const map=t==='reveals'?shared:t==='gm_records'?records:new Map();let prefix='';return {select(){return this},eq(){return this},like(k,v){prefix=v.replace('%','');return this},then(resolve){return Promise.resolve({data:[...map].filter(([id])=>id.startsWith(prefix)).map(([id,body])=>({id,body,recipient:null}))}).then(resolve)}}}return {select(){return this},eq(){return Promise.resolve({data:[{campaign_id:'fixture-campaign',role:'gm'}]})},in(){return Promise.resolve({data:[{id:'fixture-campaign',title:'The Last Directive'}]})}}}};
 user={id:'fixture-gm'};
 gm=async function(){
-pack={characters:qaSheets.map(s=>({id:s.id,name:s.body.name})),episodes:[{id:'E01',title:"Dead Man's Cargo",gm:'SECRET GM overview',scenes:[
+pack={factions:[{id:'FC01',title:'Campaign objective',size:8,completion:'Objective complete'}],organizations:[{id:'F01',title:'Example faction'}],characters:qaSheets.map(s=>({id:s.id,name:s.body.name})),episodes:[{id:'E01',title:"Dead Man's Cargo",gm:'SECRET GM overview',scenes:[
 {id:'E01-S01',title:'Adelphi briefing',player:'Recover authenticated records.',gm:'SECRET GM briefing',equipmentIllustrationIds:['sh05'],rumourIds:['RUM1'],characterIntroductions:{N01:'A New Republic officer.'}},
 {id:'E01-S02',title:'Karthos arrival',player:'Someone lives here.',gm:'Establish access.'},
 {id:'E01-S03',title:'Communications tower',player:'Orders bear Halvek authorization.',gm:'SECRET external operator',clocks:[{id:'E01-C01',size:6,title:'Garrison alerted',trigger:'Security detects intrusion',completion:'Mobilize defenders'},{id:'E01-C02',size:4,title:'Recover encrypted archive',trigger:'Protected download',completion:'Unlock C001'},{id:'E01-C03',size:4,title:'Remote archive purge',trigger:'External operator detects intrusion',completion:'SECRET erase records'}],consequences:[{clock:'E01-C02',delta:2,label:'Standard download progress +2'}]}
 ]}],rumours:[{id:'RUM1',title:'Port chatter',playerDescription:'A freighter has missed its expected arrival.',gm:'SECRET source'}],clues:[{id:'C001',title:'Dead commander’s codes',source:'SECRET terminal',supports:'R01'},{id:'C099',title:'Unrelated evidence',gm:'SECRET unrelated'}],conclusions:[{id:'R01',title:'Military assets redirected'}],npcs:[{id:'N01',title:'Agent Example',gm:'SECRET NPC background'},{id:'N02',title:'Kael Rauth',gm:'SECRET hidden allegiance'},{id:'NEW01',title:'Unfamiliar contact',role:'SECRET private role',gm:'SECRET private notes'}]};
-gmNpcRoster();const guide=S('Episode guide'),sel=dropdown(guide,'Episode',['E01']),scenes=E('div');guide.append(scenes);
+await strategyTrackers();gmNpcRoster();const guide=S('Episode guide'),sel=dropdown(guide,'Episode',['E01']),scenes=E('div');guide.append(scenes);
 let sceneIndex=0,renderVersion=0;
 ${scene}
 await display();
@@ -70,7 +80,7 @@ try{
    await page.route('**/*',async route=>{
      const u=new URL(route.request().url());
      if(u.href===base){return route.fulfill({contentType:'text/html',body:html})}
-     if(u.pathname.endsWith('/rules.mjs')||u.pathname.endsWith('/concepts.mjs')||u.pathname.endsWith('/locations.mjs')||u.pathname.endsWith('/characters.mjs')||u.pathname.endsWith('/plots.mjs')){
+     if(u.pathname.endsWith('/rules.mjs')||u.pathname.endsWith('/concepts.mjs')||u.pathname.endsWith('/locations.mjs')||u.pathname.endsWith('/characters.mjs')||u.pathname.endsWith('/plots.mjs')||u.pathname.endsWith('/trackers.mjs')){
        return route.fulfill({contentType:'text/javascript',body:await readFile(u.pathname.split('/').pop(),'utf8')});
      }
      if(u.hostname==='cdn.jsdelivr.net'&&u.pathname.includes('supabase-js')){
@@ -220,7 +230,7 @@ try{
      assert(!(await page.evaluate(()=>window.qaJournal())).some(x=>x.id==='art:l02'));
      await roomSwitch.click();
      assert.equal(await material.locator('.scene-character-card').count(),1);
-     assert.deepEqual(await material.locator('.scene-material-cards > .journal-card').evaluateAll(cards=>cards.map(c=>[...c.classList].find(n=>/^scene-.*-card$/.test(n)))),['scene-location-card','scene-location-card','scene-character-card','scene-equipment-card','scene-plot-card','scene-plot-card']);
+     assert.deepEqual(await material.locator('.scene-material-cards > .journal-card').evaluateAll(cards=>cards.map(c=>[...c.classList].find(n=>/^scene-.*-card$/.test(n)))),['scene-location-card','scene-location-card','scene-character-card','scene-equipment-card']);
      const equipmentCard=material.locator('.scene-equipment-card');await assertView(equipmentCard);
      assert.equal(await equipmentCard.locator('.content-view-title').innerText(),'Imperial fighter');
      await equipmentCard.locator('img').evaluate(img=>img.decode());
@@ -234,7 +244,10 @@ try{
      await assertThumbnail(equipmentCard);
      await equipmentCard.getByRole('switch').click();
      assert((await page.evaluate(()=>window.qaJournal())).some(x=>x.id==='art:sh05'&&x.category==='Equipment'));
-     const plotCard=material.locator('[data-plot-id=RUM1]');await assertView(plotCard);
+     await material.getByRole('button',{name:'Plots & Rumours',exact:true}).click();
+     const plotsPanel=page.locator('.app-panel').filter({has:page.getByRole('heading',{name:'Plots & Rumours',exact:true})});
+     assert.equal(await plotsPanel.getByRole('combobox',{name:'Scene',exact:true}).inputValue(),'E01-S01');
+     const plotCard=plotsPanel.locator('[data-plot-id=RUM1]');await assertView(plotCard);
      const plotOriginal='A freighter has missed its expected arrival.';
      assert.equal(await plotCard.locator('.content-view-title').innerText(),'Port chatter');
      assert.equal(await plotCard.locator('.content-view-text').innerText(),plotOriginal);
@@ -243,7 +256,7 @@ try{
      const plotToggle=plotCard.getByRole('switch');
      await plotToggle.click();await chooseConfirmation('Cancel');assert.equal(await plotToggle.getAttribute('aria-checked'),'false');
      await plotToggle.click();await chooseConfirmation('Publish');
-     const plotState=await page.evaluate(()=>window.qaRecords()),plotRef=plotState.private['plot-ref:RUM1'],plotKey='plot:E01-S01:'+plotRef;
+     const plotState=await page.evaluate(()=>window.qaRecords()),plotRef=plotState.private['plot-ref:RUM1'],plotKey='plot:strategy:'+plotRef;
      assert.match(plotRef,/^[a-f0-9-]{36}$/);assert.equal(plotState.shared[plotKey].text,plotOriginal);
      assert(!JSON.stringify(plotState.shared).includes('RUM1'));assert(!JSON.stringify(plotState.shared).includes('SECRET'));
      assert.equal(plotState.private['note:material:plot:RUM1'],'SECRET revised source');
@@ -259,6 +272,7 @@ try{
      await plotToggle.click();await chooseConfirmation('Cancel');assert.equal(await plotToggle.getAttribute('aria-checked'),'true');
      await plotToggle.click();await chooseConfirmation('Unpublish');assert(!(plotKey in (await page.evaluate(()=>window.qaRecords())).shared));
      await plotToggle.click();await chooseConfirmation('Publish');
+     await page.getByRole('button',{name:'Adventure',exact:true}).click();
 
      assert.equal(await material.getByRole('textbox',{name:'Card summary',exact:true}).count(),0);
      assert.equal(await material.locator('.scene-material-fields label').count(),0);
@@ -314,7 +328,7 @@ try{
      cardState=await page.evaluate(()=>window.qaRecords());
      assert.equal(cardState.shared['npc-profile:N01'].text,'Updated public character description.');
      const playerMaterials=await page.evaluate(()=>window.qaPlayerAdventure());
-     const charIndex=playerMaterials.findIndex(c=>c.title==='Agent Example'),equipmentIndex=playerMaterials.findIndex(c=>c.title==='Imperial fighter');assert(charIndex>=0&&equipmentIndex>charIndex,'Published equipment follows characters in player Adventure');assert(playerMaterials.findIndex(c=>c.title==='Port chatter')>equipmentIndex,'Published plot follows equipment');
+     const charIndex=playerMaterials.findIndex(c=>c.title==='Agent Example'),equipmentIndex=playerMaterials.findIndex(c=>c.title==='Imperial fighter');assert(charIndex>=0&&equipmentIndex>charIndex,'Published equipment follows characters in player Adventure');assert.equal(playerMaterials.findIndex(c=>c.title==='Port chatter'),-1,'Plot moved to Strategy');
      assert.equal(cardState.private['note:material:npc-profile:N01'],'SECRET revised NPC background');
      await startEdit(npcCard);await npcCard.getByRole('textbox',{name:'Description'}).fill('A revised public character description.');
      await npcCard.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Save & publish');
@@ -365,7 +379,7 @@ try{
      await module.getByRole('button',{name:'Close module'}).click();
      await page.locator('.scene-nav select').selectOption('2');
      assert.deepEqual(await page.locator('.story-guide .scene-location-card').evaluateAll(cards=>cards.map(c=>c.dataset.locationId)),['l03']);
-     assert.deepEqual(await page.locator('.story-guide .scene-plot-card').evaluateAll(cards=>cards.map(c=>c.dataset.plotId)),['C001']);
+     assert.equal(await page.locator('.story-guide .scene-plot-card').count(),0);
      await page.getByRole('button',{name:'Edit Recover encrypted archive (4)',exact:true}).click();
      dialog=page.locator('dialog.execution-dialog');
      await dialog.getByRole('button',{name:'+2',exact:true}).click();
@@ -373,16 +387,34 @@ try{
      await dialog.waitFor({state:'detached'});
      const state=await page.evaluate(()=>window.qaRecords());
      assert.equal(state.shared['clock:E01-C02'].text,'4/4');
+     assert.equal(state.shared['tracker:scene:E01-C02'].consequences[0].text,'Unlock C001');
+     await page.getByRole('button',{name:'Strategy',exact:true}).click();
+     const trackerPanel=page.locator('.app-panel').filter({has:page.getByRole('heading',{name:'Trackers',exact:true})});
+     await trackerPanel.getByRole('combobox',{name:'Group',exact:true}).selectOption('Scene clocks');
+     const trackerCard=trackerPanel.locator('[data-tracker-id="scene:E01-C02"]');await trackerCard.getByText('Triggered: Unlock C001',{exact:true}).waitFor();
+     await trackerCard.getByRole('button',{name:'Edit Recover encrypted archive',exact:true}).click();
+     const trackerDialog=page.getByRole('dialog',{name:'Recover encrypted archive'});
+     await trackerDialog.getByRole('textbox',{name:'Consequence',exact:true}).fill('The archive is ready.');
+     await trackerDialog.getByRole('button',{name:'Save tracker',exact:true}).click();await chooseConfirmation('Confirm');await trackerDialog.waitFor({state:'detached'});
+     assert.equal((await page.evaluate(()=>window.qaRecords())).shared['tracker:scene:E01-C02'].consequences[0].text,'The archive is ready.');
+     await trackerCard.getByRole('switch').click();await chooseConfirmation('Unpublish');
+     assert(!('tracker:scene:E01-C02' in (await page.evaluate(()=>window.qaRecords())).shared));
+     assert(!('clock:E01-C02' in (await page.evaluate(()=>window.qaRecords())).shared));
+     await trackerCard.getByRole('switch').click();await chooseConfirmation('Publish');
+     assert.equal((await page.evaluate(()=>window.qaRecords())).shared['tracker:scene:E01-C02'].consequences[0].text,'The archive is ready.');
+     await plotsPanel.getByRole('combobox',{name:'Scene',exact:true}).selectOption('E01-S03');assert.equal(await plotsPanel.locator('[data-plot-id="C001"]').count(),1);assert.equal(await plotsPanel.locator('[data-plot-id="RUM1"]').count(),0);
+     await plotsPanel.getByRole('combobox',{name:'Scene',exact:true}).selectOption('All');
      assert(!JSON.stringify(state.shared).includes('SECRET'));
      await page.screenshot({path:'qa-results/'+prefix+'-execution.png',fullPage:true});
      await page.getByRole('button',{name:'Journal',exact:true}).click();
-     const journal=page.locator('.journal-material-list');
+     const journal=page.locator('.app-panel').filter({has:page.getByRole('heading',{name:'Journal library',exact:true})}).locator('.journal-material-list');
      const journalEquipment=journal.locator('[data-journal-id="art:sh05"] .scene-equipment-card');
      const journalLocation=journal.locator('[data-journal-id="art:l02"] .scene-location-card');
      const journalCharacter=journal.locator('[data-journal-id="npc:N01"] .scene-character-card');
      await assertView(journalEquipment);await assertView(journalLocation);await assertView(journalCharacter);
-     const journalPlot=journal.locator('[data-journal-id="prepared:RUM1"] .scene-plot-card');await assertView(journalPlot);
-     await page.getByRole('button',{name:'Preview character journal',exact:true}).click();
+     await page.getByRole('button',{name:'Strategy',exact:true}).click();
+     const journalPlot=plotsPanel.locator('[data-journal-id="prepared:RUM1"] .scene-plot-card');await assertView(journalPlot);
+     await plotsPanel.getByRole('button',{name:'Preview character journal',exact:true}).click();
      const preview=page.getByRole('dialog',{name:'Character journal preview'}),previewList=preview.locator('.journal-material-list');
      await preview.getByRole('combobox',{name:'Preview as'}).waitFor();
      await previewList.getByText('Veteran private lead',{exact:true}).waitFor();
@@ -397,15 +429,16 @@ try{
      await previewList.getByText('A familiar authentication pattern',{exact:true}).waitFor();
      assert.equal(await previewList.getByText('Sample · Known by The Defector',{exact:true}).count(),1);
      await preview.getByRole('button',{name:'Close',exact:true}).click();await preview.waitFor({state:'detached'});
-     assert.equal(await journal.locator('[data-journal-id="knowledge:event-1:PC01"]').count(),1);
-     assert.equal(await journal.locator('[data-journal-id="knowledge:event-1:PC02"]').count(),1);
+     assert.equal(await plotsPanel.locator('[data-journal-id="knowledge:event-1:PC01"]').count(),1);
+     assert.equal(await plotsPanel.locator('[data-journal-id="knowledge:event-1:PC02"]').count(),1);
 
-     assert(await journalPlot.getByRole('switch').isDisabled());assert.equal(await journalPlot.getByRole('switch').getAttribute('aria-checked'),'true');
+     assert(await journalPlot.getByRole('switch').isEnabled());assert.equal(await journalPlot.getByRole('switch').getAttribute('aria-checked'),'true');
      await startEdit(journalPlot);await journalPlot.locator('textarea').fill('Revised port chatter.');
      await journalPlot.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Save & publish');await assertView(journalPlot);
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared[plotKey].text,'Revised port chatter.');
      assert.equal((await page.evaluate(()=>window.qaJournal())).filter(x=>x.id==='plot:'+plotRef).length,1);
 
+     await page.getByRole('button',{name:'Journal',exact:true}).click();
      const npcDescriptions=await journal.locator('.scene-character-card .content-view-text').allTextContents();
      assert(npcDescriptions.length>=3&&npcDescriptions.every(t=>t.trim().length>20&&!t.includes('SECRET')),'All character cards have player-safe descriptions');
      assert((await journal.locator('[data-journal-id="npc:N02"] .content-view-text').innerText()).includes('military officer'));
@@ -457,11 +490,11 @@ try{
      await assertView(journalEquipment);assert.equal((await page.evaluate(()=>window.qaRecords())).shared['art:E01-S01:sh05'].text,'Revised fighter description.');
      await startEdit(journalEquipment);await journalEquipment.getByRole('textbox',{name:'Title',exact:true}).fill('Aardvark fighter');
      await journalEquipment.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Save & publish');
-     await page.waitForFunction(()=>document.querySelector('.journal-material-list [data-journal-id]')?.dataset.journalId==='art:sh05');
+     await page.waitForFunction(()=>document.querySelector('[data-group=journal] .journal-material-list [data-journal-id]')?.dataset.journalId==='art:sh05');
      await alphabetical();
      await startEdit(journalEquipment);await journalEquipment.getByRole('textbox',{name:'Title',exact:true}).fill('Imperial fighter');
      await journalEquipment.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Save & publish');
-     await page.waitForFunction(()=>document.querySelector('.journal-material-list [data-journal-id]')?.dataset.journalId!=='art:sh05');
+     await page.waitForFunction(()=>document.querySelector('[data-group=journal] .journal-material-list [data-journal-id]')?.dataset.journalId!=='art:sh05');
      await alphabetical();
 
      await openNotes(journalEquipment,'Imperial fighter');await notesModal.getByRole('textbox',{name:'GM-only information'}).fill('SECRET fighter notes');await notesModal.getByRole('button',{name:'Save GM notes'}).click();await closeNotes();
