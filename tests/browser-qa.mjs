@@ -125,6 +125,7 @@ try{
    assert.equal(await page.locator('.story-guide > .episode-clock-section').count(),1);
    assert.equal(await page.locator('.story-guide > .shared-scene + .episode-clock-section').count(),1);
    assert.equal(await page.locator('.story-guide + details > summary').innerText(),'Episode resolution');
+   assert.equal(await page.locator('.story-guide + details').getByText('Record before moving on',{exact:true}).count(),0);
 
    assert.equal(await overview.getByRole('button',{name:'GM notes: Player Briefing'}).count(),1);
 
