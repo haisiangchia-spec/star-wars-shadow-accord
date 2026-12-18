@@ -27,7 +27,7 @@ export function trackerGroups(specs,group,search='',publication='All'){
 export function isStrategyReveal(body){return ['plot','tracker'].includes(body?.kind)}
 
 // Scene tracker records augment their published Adventure clock, never the Campaign list.
-export function campaignTrackerReveals(reveals){return reveals.filter(x=>x.body?.kind==='tracker'&&!x.id.startsWith('tracker:scene:'))}
+export function campaignTrackerReveals(reveals){return reveals.filter(x=>x.body?.kind==='tracker'&&!x.id.startsWith('tracker:scene:')&&!x.id.startsWith('tracker:rating:'))}
 export function sceneTrackerReveals(reveals){return new Map(reveals.filter(x=>x.body?.kind==='tracker'&&x.id.startsWith('tracker:scene:')).map(x=>['clock:'+x.id.slice('tracker:scene:'.length),x.body]))}
 
 // Public descriptions contain no GM-only prepared triggers or outcomes.

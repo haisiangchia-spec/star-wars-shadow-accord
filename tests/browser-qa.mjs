@@ -30,7 +30,7 @@ const startup='const inviteToken=new URLSearchParams(location.hash.slice(1)).get
 assert(html.includes(startup),'Startup anchor changed');
 const fixture=`
 const records=new Map(),shared=new Map();
-records.set('strategy-state',{day:0,clocks:{FC01:{ticks:2,size:8,active:true}}});
+records.set('strategy-state',{day:0,clocks:{FC01:{ticks:2,size:8,active:true}},ratings:{GS01:2}});
 const qaSheets=[{id:'PC01',body:{name:'The Veteran'},owner_id:'user-1'},{id:'PC02',body:{name:'The Defector'},owner_id:'user-2'}];
 const qaKnown=[{id:'event-1',sheet_id:'PC01',title:'Veteran private lead',description:'A private veteran observation.',kind:'note',day:0,document_style:'plain'},{id:'event-1',sheet_id:'PC02',title:'Defector private lead',description:'A private defector observation.',kind:'note',day:0,document_style:'D05'}];
 records.set('note:E01-S01','SECRET legacy personal note');
@@ -450,7 +450,7 @@ try{
      await groupFilter.selectOption('All');await publicationFilter.selectOption('All');
      assert.equal(await cards.count(),2);
      assert.equal(await trackerPanel.locator('[data-tracker-id^="scene:"]').count(),0);
-     assert.equal(await trackerPanel.locator('option[value="Scene clocks"],option[value="System pressure"]').count(),0);
+     assert.equal(await trackerPanel.locator('option[value="Scene clocks"],option[value="System pressure"],option[value="Strategic ratings"]').count(),0);
      await plotsPanel.getByRole('combobox',{name:'Scene',exact:true}).selectOption('E01-S03');assert.equal(await plotsPanel.locator('[data-plot-id="C001"]').count(),1);assert.equal(await plotsPanel.locator('[data-plot-id="RUM1"]').count(),0);
      await plotsPanel.getByRole('combobox',{name:'Scene',exact:true}).selectOption('All');
      assert(!JSON.stringify(state.shared).includes('SECRET'));

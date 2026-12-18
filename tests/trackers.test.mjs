@@ -22,7 +22,7 @@ test('strategy content is distinct from adventure material and filterable by gro
 
 test('scene tracker consequences belong to their Adventure clock only',()=>{
  const body={kind:'tracker',title:'Scene',consequences:[{text:'A clue is revealed',count:1}]};
- const rows=[{id:'tracker:scene:E01-C01',body},{id:'tracker:campaign:FC01',body:{kind:'tracker'}},{id:'clock:E01-C01',body:{kind:'clock'}}];
+ const rows=[{id:'tracker:scene:E01-C01',body},{id:'tracker:campaign:FC01',body:{kind:'tracker'}},{id:'clock:E01-C01',body:{kind:'clock'}},{id:'tracker:rating:GS01',body:{kind:'tracker'}}];
  assert.deepEqual(campaignTrackerReveals(rows),[rows[1]]);assert.equal(sceneTrackerReveals(rows).get('clock:E01-C01'),body);
 });
 
