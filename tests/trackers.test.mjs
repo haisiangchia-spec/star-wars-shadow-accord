@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {trackerDefaults,validateTracker,trackerRule,trackerGroups,isStrategyReveal,campaignTrackerReveals,sceneTrackerReveals} from '../trackers.mjs';
+import {trackerDefaults,validateTracker,trackerRule,trackerGroups,isStrategyReveal,campaignTrackerReveals,sceneTrackerReveals,trackerConfig,trackerContentChanged,restoreTrackerContent} from '../trackers.mjs';
 test('all clock types have same editable threshold shape',()=>{
  for(const key of ['scene:E01-C01','campaign:FC01','rating:GS01','heat:Tatooine','wanted:Tatooine','reduction:Tatooine','faction:F01']){
   const cfg=trackerDefaults({key,title:key,min:key.startsWith('faction:')?-3:0,max:key.startsWith('faction:')?3:key.startsWith('wanted:')?4:8,completion:'Something changes'});
@@ -38,4 +38,16 @@ test('tracker publication and group filters combine with search and sort by edit
  assert.deepEqual(trackerGroups(specs,'All','','Unpublished'),[specs[3],specs[1]]);
  assert.deepEqual(trackerGroups(specs,'Campaign clocks','objective','Published'),[specs[0]]);
  assert.deepEqual(trackerGroups(specs,'Factions','zulu','Unpublished'),[specs[1]]);
+});
+
+test('clock content has a description and reverting does not reset publication',()=>{
+ const spec={key:'campaign:FC01',title:'Readiness',min:0,max:8,completion:'Done'};
+ const original=trackerDefaults(spec);
+ assert(original.description.includes('Eye of Sion'));
+ const normalized=trackerConfig(spec,{...original,description:'',published:true});
+ assert(!trackerContentChanged(normalized,original));
+ const edited={...normalized,title:'Edited',description:'Updated',rules:[trackerRule('custom',2,'up','New')],published:true};
+ assert(trackerContentChanged(edited,original));
+ const restored=restoreTrackerContent(edited,original);
+ assert.equal(restored.published,true);assert(!trackerContentChanged(restored,original));assert.notEqual(restored.rules,original.rules);
 });
