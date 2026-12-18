@@ -52,6 +52,7 @@ window.qaOpenModule=()=>openEpisodeModule(pack.episodes[0]);
 window.qaRecords=()=>({private:Object.fromEntries(records),shared:Object.fromEntries(shared)});
 window.qaRelationshipPreview=slot=>{const rows=[...shared].map(([id,body])=>({id,body})),rel=[...records.values()].filter(x=>x?.sheet===slot&&x?.npc&&Number.isInteger(x.trust));const box=E('div');renderPlayerAdventure(box,rows,rel);return {adventure:box.textContent,journal:journalPlayerEntries(rows,[],[],rel).find(x=>x.id==='npc:N01')?.relationship}};
 window.qaPlayerAdventure=()=>{const box=E('div');renderPlayerAdventure(box,[...shared].map(([id,body])=>({id,body})));return [...box.querySelectorAll('.journal-card')].map(c=>({className:c.className,title:c.querySelector('.content-view-title')?.textContent}))};
+window.qaPersonalTrackers=async()=>{pack.personalClocks=[{id:'PCLOCK-QA',title:'Personal objective',sheet:'PC01',size:6,initial:2,playerDescription:'Private quest description'}];await strategyTrackerRefresh();const a=E('div'),b=E('div'),rows=[{id:'tracker:personal:A',body:{kind:'tracker',title:'Veteran objective',sheet:'PC01',min:0,max:6,value:2,active:true}},{id:'tracker:personal:B',body:{kind:'tracker',title:'Other objective',sheet:'PC02',min:0,max:6,value:1,active:true}}];renderPlayerTrackers(a,rows,qaSheets.filter(x=>x.id==='PC01'));renderPlayerTrackers(b,rows,qaSheets.filter(x=>x.id==='PC02'));return {a:a.textContent,b:b.textContent}};
 window.qaPlayerTracks=()=>{const adventure=E('div'),campaign=E('div'),rows=[...shared].map(([id,body])=>({id,body}));renderPlayerAdventure(adventure,rows);renderPlayerTrackers(campaign,rows);return {adventure:adventure.textContent,campaign:campaign.textContent}};
 window.qaJournal=()=>journalPlayerEntries([...shared].map(([id,body])=>({id,body})),[],[]);
 shared.set('art:episode:E01',{kind:'illustration',title:'Adelphi',illustrationId:'l01',episode:'E01',order:0,text:''});
@@ -627,6 +628,12 @@ try{
      await ventures.getByRole('combobox',{name:'Character',exact:true}).selectOption('PC01');assert.equal(await ventures.locator('[data-venture-id]').count(),1);
      await ventures.getByRole('combobox',{name:'Character',exact:true}).selectOption('all');const contract=ventures.locator('[data-venture-id="V-QA"]');
      await contract.getByRole('button',{name:'Start · Veteran',exact:true}).click();await chooseConfirmation('Undertake');await contract.getByText('Veteran · Requested',{exact:true}).waitFor({state:'visible'});assert.equal(await contract.getByRole('button',{name:'Start · Veteran',exact:true}).count(),0);
+     await page.getByRole('button',{name:'Campaign',exact:true}).click();
+     const privacy=await page.evaluate(()=>window.qaPersonalTrackers());assert(privacy.a.includes('Veteran objective')&&!privacy.a.includes('Other objective'));assert(privacy.b.includes('Other objective')&&!privacy.b.includes('Veteran objective'));
+     const personalPanel=page.locator('.app-panel').filter({has:page.getByRole('heading',{name:'Trackers',exact:true})});
+     await personalPanel.getByRole('combobox',{name:'Group',exact:true}).selectOption('Personal quests');
+     const personalCard=personalPanel.locator('[data-tracker-id="personal:PCLOCK-QA"]');
+     await personalCard.getByText('Personal quest · Veteran',{exact:true}).waitFor();assert(await personalCard.getByRole('switch',{name:'Publish Personal objective'}).isDisabled());
      assert.deepEqual(errors,[]);
      console.log('GM publication QA passed: private draft, release, withdrawal, cross-guide state and clock isolation');
    }
