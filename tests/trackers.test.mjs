@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {trackerDefaults,validateTracker,trackerRule,trackerGroups,isStrategyReveal} from '../trackers.mjs';
+import {trackerDefaults,validateTracker,trackerRule,trackerGroups,isStrategyReveal,campaignTrackerReveals,sceneTrackerReveals} from '../trackers.mjs';
 test('all clock types have same editable threshold shape',()=>{
  for(const key of ['scene:E01-C01','campaign:FC01','rating:GS01','heat:Tatooine','wanted:Tatooine','reduction:Tatooine','faction:F01']){
   const cfg=trackerDefaults({key,title:key,min:key.startsWith('faction:')?-3:0,max:key.startsWith('faction:')?3:key.startsWith('wanted:')?4:8,completion:'Something changes'});
@@ -18,4 +18,10 @@ test('invalid thresholds and duplicate consequences are rejected',()=>{
 test('strategy content is distinct from adventure material and filterable by group',()=>{
  assert(isStrategyReveal({kind:'plot'}));assert(isStrategyReveal({kind:'tracker'}));assert(!isStrategyReveal({kind:'clock'}));assert(!isStrategyReveal({kind:'npc-profile'}));
  const list=[{key:'a',title:'Heat',group:'System pressure'},{key:'b',title:'Alliance',group:'Factions'}];assert.deepEqual(trackerGroups(list,'Factions'),[list[1]]);assert.deepEqual(trackerGroups(list,'All','heat'),[list[0]]);
+});
+
+test('scene tracker consequences belong to their Adventure clock only',()=>{
+ const body={kind:'tracker',title:'Scene',consequences:[{text:'A clue is revealed',count:1}]};
+ const rows=[{id:'tracker:scene:E01-C01',body},{id:'tracker:campaign:FC01',body:{kind:'tracker'}},{id:'clock:E01-C01',body:{kind:'clock'}}];
+ assert.deepEqual(campaignTrackerReveals(rows),[rows[1]]);assert.equal(sceneTrackerReveals(rows).get('clock:E01-C01'),body);
 });

@@ -21,3 +21,7 @@ export function trackerGroups(specs,group,search=''){
  const q=search.trim().toLowerCase();return specs.filter(x=>(group==='All'||x.group===group)&&(!q||[x.title,x.key,x.context].some(v=>String(v||'').toLowerCase().includes(q))));
 }
 export function isStrategyReveal(body){return ['plot','tracker'].includes(body?.kind)}
+
+// Scene tracker records augment their published Adventure clock, never the Campaign list.
+export function campaignTrackerReveals(reveals){return reveals.filter(x=>x.body?.kind==='tracker'&&!x.id.startsWith('tracker:scene:'))}
+export function sceneTrackerReveals(reveals){return new Map(reveals.filter(x=>x.body?.kind==='tracker'&&x.id.startsWith('tracker:scene:')).map(x=>['clock:'+x.id.slice('tracker:scene:'.length),x.body]))}
