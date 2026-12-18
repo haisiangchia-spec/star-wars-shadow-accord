@@ -91,9 +91,9 @@ try{
    assert.equal(await page.getByText('All scenes — routes and branching options',{exact:true}).count(),0);
    const overview=page.locator('.episode-header .episode-overview-content');
    assert.equal(await page.locator('.episode-header summary').filter({hasText:/^Previously$/}).count(),0);
-   assert.equal(await overview.locator('.player-publication h4').innerText(),'Player Briefing');
-   assert.equal(await overview.locator('.episode-gm-notes h4').innerText(),'GM Notes');
-   assert.deepEqual(await overview.locator(':scope > div').evaluateAll(els=>els.slice(0,2).map(el=>el.className)),['player-publication','gm-private episode-gm-notes']);
+   assert.equal(await overview.locator('.material-card h4').count(),0);
+   assert.equal(await overview.locator('.episode-gm-notes').count(),0);
+   assert.equal(await overview.getByRole('button',{name:'GM notes: Player Briefing'}).count(),1);
 
    const m=await page.evaluate(()=>{
      const rect=el=>{const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height,left:r.left,right:r.right}};
@@ -132,27 +132,35 @@ try{
        await toggle.click();await chooseConfirmation('Unpublish');assert(!(id in (await page.evaluate(()=>window.qaRecords())).shared));
        assert.equal(await card.getByRole('button',{name:/Update published/}).count(),0);
      }
-     const crawl=page.locator('.episode-header .material-card').filter({has:page.getByRole('heading',{name:'Opening crawl',exact:true})});
+     const crawl=page.locator('.episode-header [data-material-kind=crawl]');
+     assert.equal(await crawl.locator('h4').count(),0);
      await testNarrativeCard(crawl,'crawl:E01','Opening crawl');
      await testNarrativeCard(overview.locator('.material-card'),'episode-brief:E01','Player Briefing');
 
-     const gmNotes=overview.getByRole('textbox',{name:'GM Notes'});
-     await gmNotes.waitFor();
+     const notesModal=page.locator('dialog.material-notes-dialog');
+     async function openNotes(card,label){await card.getByRole('button',{name:'GM notes: '+label,exact:true}).click();const note=notesModal.getByRole('textbox',{name:'GM-only information'});await note.waitFor();await page.waitForFunction(()=>document.querySelector('dialog.material-notes-dialog textarea')?.disabled===false);return note}
+     async function closeNotes(){await notesModal.getByRole('button',{name:'Close',exact:true}).click();await notesModal.waitFor({state:'detached'})}
+     const crawlNotes=await openNotes(crawl,'Opening crawl');
+     assert.equal(await crawlNotes.inputValue(),'');
+     await crawlNotes.fill('SECRET opening notes');
+     await notesModal.getByRole('button',{name:'Save GM notes'}).click();await closeNotes();
+     assert.equal((await page.evaluate(()=>window.qaRecords())).private['note:crawl:E01'],'SECRET opening notes');
+     const gmNotes=await openNotes(overview.locator('.material-card'),'Player Briefing');
      assert.equal(await gmNotes.inputValue(),'SECRET GM overview');
      await gmNotes.fill('SECRET GM overview\n\nSECRET personal addition');
-     await overview.getByRole('button',{name:'Save GM notes'}).click();
+     await notesModal.getByRole('button',{name:'Save GM notes'}).click();await closeNotes();
      assert.equal((await page.evaluate(()=>window.qaRecords())).private['note:episode:E01'],'SECRET GM overview\n\nSECRET personal addition');
      assert(!('note:episode:E01' in (await page.evaluate(()=>window.qaRecords())).shared));
      await page.getByRole('button',{name:'Read full episode narrative',exact:true}).click();
      const overviewModule=page.locator('dialog.module-dialog');
      assert.equal(await overviewModule.locator('summary').filter({hasText:/^Previously$/}).count(),0);
-     const moduleNotes=overviewModule.locator('.episode-overview-content').getByRole('textbox',{name:'GM Notes'});
-     await moduleNotes.waitFor();
+     const moduleNotes=await openNotes(overviewModule.locator('[data-material-kind=briefing]'),'Player Briefing');
      assert.equal(await moduleNotes.inputValue(),'SECRET GM overview\n\nSECRET personal addition');
      await moduleNotes.fill('SECRET edited in full module');
-     await overviewModule.locator('.episode-overview-content').getByRole('button',{name:'Save GM notes'}).click();
+     await notesModal.getByRole('button',{name:'Save GM notes'}).click();await closeNotes();
      await overviewModule.getByRole('button',{name:'Close module'}).click();
-     assert.equal(await gmNotes.inputValue(),'SECRET edited in full module');
+     const reopenedNotes=await openNotes(overview.locator('.material-card'),'Player Briefing');
+     assert.equal(await reopenedNotes.inputValue(),'SECRET edited in full module');await closeNotes();
      await page.locator('.scene-nav select').selectOption('0');
      const scene=page.locator('.story-guide .shared-scene');
      const material=scene.locator('.player-publication');
@@ -160,12 +168,13 @@ try{
      const sceneTitle=text.getByRole('textbox',{name:'Player-visible title'});
      assert.equal(await sceneTitle.evaluate(el=>el.parentElement.textContent.trim()),'');
      assert.equal(await sceneTitle.evaluate(el=>getComputedStyle(el).fontWeight),'700');
-     assert.deepEqual(await scene.locator(':scope > h3, :scope > .material-card, :scope > .scene-gm-notes, :scope > .scene-player-material').evaluateAll(els=>els.map(e=>e.matches('h3')?'title':e.matches('.material-card')?'read-aloud':e.matches('.scene-gm-notes')?'gm-notes':'player-material')),['title','read-aloud','gm-notes','player-material']);
-     const sceneNotes=scene.locator('.scene-gm-notes');
-     const sceneNote=sceneNotes.getByRole('textbox',{name:'GM Notes'});
+     assert.deepEqual(await scene.locator(':scope > h3, :scope > .material-card, :scope > .scene-gm-notes, :scope > .scene-player-material').evaluateAll(els=>els.map(e=>e.matches('h3')?'title':e.matches('.material-card')?'read-aloud':e.matches('.scene-gm-notes')?'gm-notes':'player-material')),['title','read-aloud','player-material']);
+     assert.equal(await text.locator('h4').count(),0);
+     const sceneNote=await openNotes(text,'Scene read-aloud');
      assert((await sceneNote.inputValue()).includes('SECRET legacy personal note'));
+     assert.equal(await notesModal.locator('.gm-clock-guidance').count(),0);
      await sceneNote.fill('SECRET edited scene notes');
-     await sceneNotes.getByRole('button',{name:'Save GM notes'}).click();
+     await notesModal.getByRole('button',{name:'Save GM notes'}).click();await closeNotes();
      assert.equal((await page.evaluate(()=>window.qaRecords())).private['note:scene:E01-S01'],'SECRET edited scene notes');
      assert.equal(await material.locator('.scene-location-card').count(),2);
      assert.equal(await material.locator('.scene-material-cards select').count(),0);
@@ -270,8 +279,10 @@ try{
      const module=page.locator('dialog.module-dialog');
      const chapter=module.locator('.module-chapter').first();
      assert.equal(await module.locator('.shared-scene').count(),3);
-     assert.equal(await chapter.locator('.scene-gm-notes textarea').inputValue(),'SECRET edited scene notes');
      const moduleText=chapter.locator(':scope > .material-card');
+     const moduleSceneNote=await openNotes(moduleText,'Scene read-aloud');
+     assert.equal(await moduleSceneNote.inputValue(),'SECRET edited scene notes');
+     assert.equal(await notesModal.locator('.gm-clock-guidance').count(),0);await closeNotes();
      await moduleText.locator('textarea').waitFor();
      assert.equal(await moduleText.locator('textarea').inputValue(),'Revised briefing.');
      const modulePublish=moduleText.getByRole('switch',{name:'Publish Scene read-aloud'});
@@ -280,6 +291,8 @@ try{
      assert.equal(await modulePublish.getAttribute('aria-checked'),'false');
      assert(!('E01-S01' in (await page.evaluate(()=>window.qaRecords())).shared));
      const tower=module.locator('.module-chapter').nth(2);
+     assert.equal(await tower.locator('.publication-clocks .gm-clock-guidance').count(),1);
+     assert.equal(await tower.locator('.publication-clocks details').filter({hasText:'Clock guidance'}).getAttribute('open'),null);
      await tower.getByRole('button',{name:'Edit Recover encrypted archive (4)',exact:true}).click();
      dialog=page.locator('dialog.execution-dialog');
      await dialog.getByRole('button',{name:'+2',exact:true}).click();

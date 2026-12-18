@@ -131,7 +131,7 @@ const executionLinks={
 'E01-S06':[['Private investigation registry','Record or release C003','C003']],
 'E01-S07':[['System Heat and Wanted Levels','Apply Heat / faction status'],['Private strategic campaign state','Strategic consequences / X01','X01'],['Post-adventure downtime','Open or resolve downtime'],['Port of Call — optional ventures','Manage eligible ventures']]
 };
-function executionJump(title,target){const p=[...app.querySelectorAll(':scope > .app-panel')].find(x=>x.querySelector('h2')?.textContent===title);if(!p)throw Error('Control not available: '+title);if(target&&p.executionSelect)p.executionSelect(target);for(const d of document.querySelectorAll('dialog.module-dialog'))if(d.open)d.close();selectNav(p.dataset.group);p.scrollIntoView({block:'start',behavior:'smooth'})}
+function executionJump(title,target){const p=[...app.querySelectorAll(':scope > .app-panel')].find(x=>x.querySelector('h2')?.textContent===title);if(!p)throw Error('Control not available: '+title);for(const d of document.querySelectorAll('dialog.material-notes-dialog[open]')){if(d.querySelector('textarea[data-dirty=true]')&&!confirm('Discard unsaved notes?'))return;d.close()}if(target&&p.executionSelect)p.executionSelect(target);for(const d of document.querySelectorAll('dialog.module-dialog'))if(d.open)d.close();selectNav(p.dataset.group);p.scrollIntoView({block:'start',behavior:'smooth'})}
 function executionDialog(title){const d=E('dialog');d.className='execution-dialog';d.setAttribute('aria-label',title);const body=E('div'),bar=E('div');bar.className='module-reader-bar';const close=E('button');close.type='button';close.className='compact-action';close.append(svgIcon(actionGlyphs.close));helpFor(close,'Close');close.onclick=()=>{if(!d.querySelector('textarea[data-dirty=true]')||confirm('Discard unsaved notes or drafts?'))d.close()};d.addEventListener('cancel',e=>{if(d.querySelector('textarea[data-dirty=true]')&&!confirm('Discard unsaved notes or drafts?'))e.preventDefault()});bar.append(E('strong',title),close);d.append(bar,body);d.addEventListener('close',()=>{d.remove();refreshExecutionViews()},{once:true});document.body.append(d);d.showModal();return {d,body}}
 function refreshExecutionViews(){for(const el of document.querySelectorAll('.execution-status'))if(el.executionRefresh)el.executionRefresh().catch(e=>{if(el.getAttribute('role')==='switch')status.textContent=e.message;else el.textContent='Status unavailable: '+e.message})}
 function executionStatus(parent,load){const el=E('small','Checking status…');el.className='execution-status';el.executionRefresh=async()=>{el.textContent=await load()};parent.append(el);el.executionRefresh().catch(e=>{if(el.getAttribute('role')==='switch')status.textContent=e.message;else el.textContent='Status unavailable: '+e.message});return el}
@@ -198,7 +198,7 @@ function sceneNarrativeBlocks(value){return String(value||'').split(/\n\s*\n/).f
 
 const episodePlayerBriefings={E01:"You are the crew of the Wayward Hound, an independently operated Cerberus-class ship working the frontier. The Hound is both your livelihood and your home: its bridge is where you plot your next job, its common room is where you share meals and argue over decisions, and its engineering compartment keeps you flying between settlements far from dependable support.\n\nEach of you brings something different to the crew. Someone must get the ship safely to its destination, someone must keep its systems working, and someone must deal with clients, local authorities and the dangers encountered away from the ship. These responsibilities are shared according to your individual talents; your backgrounds may differ, but you depend on one another to get paid and return alive.\n\nYou already know one another as fellow crewmates. You have agreed to work together, share the responsibilities of maintaining the Hound and rely on each other when a job becomes dangerous. That does not mean you always agree, or that every private ambition or past experience is common knowledge. The particular friendships, loyalties, rivalries and obligations between you are established by your characters' shared backstories.\n\nThe Wayward Hound has arrived at Adelphi Base, a New Republic outpost supporting operations along the frontier. You are looking for your next contract, a chance to replenish supplies and opportunities to make useful contacts. Whatever brought each of you aboard, you now face the same practical question: how will you make a living together in this unsettled part of the galaxy?"};
 const episodeCrawls={E01:"Five years have passed since the Battle of Endor. Although the New Republic has liberated many former Imperial territories, its authority remains uneven across the frontier. Abandoned military installations, disputed salvage claims and isolated settlements are commonplace.\n\nCivilian recovery crews operate in the gaps left by the retreating Empire. Their work ranges from retrieving lost equipment to investigating abandoned facilities and transporting essential supplies."};
-function materialPanel(title){const p=E('div');p.className='material-card';p.append(E('h4',title));return p}
+function materialPanel(title){const p=E('div');p.className='material-card';p.setAttribute('role','group');p.setAttribute('aria-label',title);return p}
 function publicationConfirm(title,message,action){
  return new Promise(resolve=>{
   hideHelp();const d=E('dialog');d.className='execution-dialog confirmation-dialog';d.setAttribute('aria-label',title);
@@ -257,7 +257,7 @@ function publicationEditor(ep,sc,opts){
 function publicationText(ep,sc,kind){
  const id=kind==='crawl'?'crawl:'+ep.id:sc?.id||'episode-brief:'+ep.id;
  const key='draft:'+id,label=kind==='crawl'?'Opening crawl':sc?'Scene read-aloud':'Player Briefing';
- const box=materialPanel(label);
+ const box=materialPanel(label);box.dataset.materialKind=kind==='crawl'?'crawl':sc?'scene':'briefing';
  const fallback=kind==='crawl'?(episodeCrawls[ep.id]||ep.playerCrawl||''):(sc?.player??(ep.id==='E01'?episodePlayerBriefings[ep.id]:(ep.playerBriefing||'')));
  const original={title:sc?.title||ep.title,text:fallback};
  const title=I(box,'Player-visible title','text',original.title);title.parentElement.firstChild.remove();title.setAttribute('aria-label','Player-visible title');title.classList.add('publication-title');
@@ -265,7 +265,13 @@ function publicationText(ep,sc,kind){
  const controls=E('div');controls.className='publication-actions';box.append(controls);
  const message=E('small','Loading saved draft…');message.setAttribute('role','status');box.append(message);
  const write=value=>put('reveals',id,releaseStamp(value),{recipient:null});
- publicationEditor(ep,sc,{title,txt,controls,message,original,label,draftKey:key,getPublished:()=>get('reveals',id),body:v=>({kind:kind==='crawl'?'crawl':sc?'scene':'episode',episode:ep.id,order:sc?ep.scenes.indexOf(sc)+1:0,title:v.title,text:v.text}),publish:write,update:write,withdraw:()=>removeReveal(id)});
+ const notes=kind==='crawl'?{privateKey:'note:crawl:'+ep.id,prepared:''}:sc?{
+  privateKey:'note:scene:'+sc.id,legacyKey:'note:'+sc.id,
+  prepared:[String(sceneEdition(ep,sc)?.[0]||sc.gm||''),sc.dialogue?.length?'Dialogue and possible responses\n'+sc.dialogue.join('\n'):null].filter(Boolean).join('\n\n'),
+  extra:parent=>{const actions=sceneActions(ep,sc).filter(x=>!x.key.startsWith('clock:')&&!x.key.startsWith('rule:'));if(actions.length){const additional=E('div');additional.className='scene-context-actions';for(const action of actions)action.draw(additional);parent.append(additional)}}
+ }:{privateKey:'note:episode:'+ep.id,prepared:String(moduleEdition(ep)?.intro||ep.gm||'')};
+ const gm=iconButton('GM notes: '+label,'lock',()=>openMaterialNotes({...notes,onSave:()=>markActivity(ep,sc,label+' GM notes saved')},title.value||original.title));gm.classList.add('gm-notes-action');gm.title='GM notes';
+ publicationEditor(ep,sc,{title,txt,controls,message,original,label,draftKey:key,getPublished:()=>get('reveals',id),body:v=>({kind:kind==='crawl'?'crawl':sc?'scene':'episode',episode:ep.id,order:sc?ep.scenes.indexOf(sc)+1:0,title:v.title,text:v.text}),publish:write,update:write,withdraw:()=>removeReveal(id),afterSave:gm});
  return box
 }
 function npcProfileId(id){return 'npc-profile:'+id}
@@ -302,15 +308,15 @@ function locationEditor(id,parent,loadPublished,updatePublished){
  return editCardProfile(parent,{load:async()=>locationProfile(id,await loadPublished()),public:v=>publicLocation(id,v),draftKey:locationDraftKey(id),privateKey:'note:material:location:'+id,prepared:locationNotesPrepared(id),isPublished:loadPublished,update:updatePublished})
 }
 async function openMaterialNotes(opts,title){
- const {d,body}=executionDialog('GM Notes · '+title);
+ const {d,body}=executionDialog('GM Notes · '+title);d.classList.add('material-notes-dialog');
  const box=E('div');box.className='gm-private';body.append(box);
  const notes=T(box,'');notes.rows=8;notes.disabled=true;notes.setAttribute('aria-label','GM-only information');notes.placeholder='Loading GM notes…';notes.dataset.dirty='false';
  const message=E('small');message.setAttribute('role','status');let baseline;
  const save=iconButton('Save GM notes','save',async()=>{
   if(await get('gm_records',opts.privateKey)!==baseline)throw Error('GM notes changed elsewhere. Reopen before saving.');
-  const value=notes.value;await put('gm_records',opts.privateKey,value);baseline=value;notes.dataset.dirty=String(notes.value!==value);message.textContent='Saved';refreshExecutionViews()
+  const value=notes.value;await put('gm_records',opts.privateKey,value);baseline=value;notes.dataset.dirty=String(notes.value!==value);message.textContent='Saved';opts.onSave?.();refreshExecutionViews()
  });save.disabled=true;notes.oninput=()=>{notes.dataset.dirty='true';message.textContent='Unsaved changes'};box.append(save,message);
- try{baseline=await get('gm_records',opts.privateKey);notes.value=typeof baseline==='string'?baseline:opts.prepared||'';notes.disabled=save.disabled=false;notes.placeholder='GM notes';if(d.open)notes.focus()}catch(e){message.textContent=e.message||String(e)}
+ try{baseline=await get('gm_records',opts.privateKey);const legacy=baseline===undefined&&opts.legacyKey?await get('gm_records',opts.legacyKey):null;notes.value=typeof baseline==='string'?baseline:[opts.prepared,typeof legacy==='string'&&legacy?'Personal notes\n'+legacy:''].filter(Boolean).join('\n\n');notes.disabled=save.disabled=false;notes.placeholder='GM notes';opts.extra?.(body);if(d.open)notes.focus()}catch(e){message.textContent=e.message||String(e)}
 }
 function sceneMaterialCard(parent,ep,sc,opts){
  const card=E('div');card.className='journal-card '+opts.className;card.dataset[opts.dataKey]=opts.id;parent.append(card);
@@ -366,46 +372,19 @@ function openPlayerNpc(id){selectNav('journal');const panel=[...app.querySelecto
 function sceneChapter(ep,sc){
  const chapter=E('section');chapter.className='module-chapter shared-scene';chapter.dataset.sceneId=sc.id;
  chapter.append(E('h3','§'+(ep.scenes.indexOf(sc)+1)+' · '+sc.title),publicationText(ep,sc,'text'));
- const prepared=[String(sceneEdition(ep,sc)?.[0]||sc.gm||''),sc.dialogue?.length?'Dialogue and possible responses\n'+sc.dialogue.join('\n'):null].filter(Boolean).join('\n\n');
- const privateBox=privateNotesBox(ep,sc,'note:scene:'+sc.id,prepared,'note:'+sc.id);
- chapter.append(privateBox);
- const actions=sceneActions(ep,sc).filter(x=>!x.key.startsWith('clock:')&&!x.key.startsWith('rule:'));
- if(actions.length){const additional=E('div');additional.className='scene-context-actions';for(const action of actions)action.draw(additional);privateBox.append(additional)}
- clockStrategyNotes(privateBox,ep,sc);
  chapter.append(playerMaterial(ep,sc));
- const localClocks=executionClocks(ep,sc);if(localClocks.length){const clocks=E('div');clocks.className='publication-clocks';clocks.append(E('h4','SCENE CLOCKS'));for(const c of localClocks)clockInline(clocks,ep,sc,c);chapter.append(clocks)}
+ const localClocks=executionClocks(ep,sc);const hasGuidance=localClocks.length||sceneLinkedClocks(ep,sc).length||(sceneCampaignClockNotes[sc.id]||[]).length||(sc.campaignClockStrategies||[]).length||/\bFC\d{2}\b/.test([sc.gm,sceneEdition(ep,sc)?.[0]].filter(Boolean).join(' '))||(sc===ep.scenes.at(-1)&&pack.episodeResolution?.find(x=>x.id===ep.id)?.checks?.some(x=>/^FC\d+$/.test(x.target)));
+ if(localClocks.length||hasGuidance){const clocks=E('div');clocks.className='publication-clocks';clocks.append(E('h4','SCENE CLOCKS'));for(const c of localClocks)clockInline(clocks,ep,sc,c);if(hasGuidance){const guidance=E('div');clockStrategyNotes(guidance,ep,sc);collapsible(clocks,'Clock guidance',[guidance])}chapter.append(clocks)}
  return chapter
-}
-function privateNotesBox(ep,sc,key,prepared,legacyKey){
- const box=E('div');box.className='gm-private '+(sc?'scene-gm-notes':'episode-gm-notes');box.append(E('h4','GM Notes'));
- const note=T(box,'');note.rows=8;note.disabled=true;note.placeholder='Loading GM notes…';note.setAttribute('aria-label','GM Notes');note.dataset.dirty='false';
- const message=E('small');message.className='execution-status';message.setAttribute('role','status');let baseline;
- const save=iconButton('Save GM notes','save',async()=>{
-  if(note.disabled)throw Error('Notes not loaded');
-  const latest=await get('gm_records',key);
-  if(latest!==baseline)throw Error('GM notes were updated in another view. Reload before saving.');
-  const value=note.value;await put('gm_records',key,value);baseline=value;
-  note.dataset.dirty=String(note.value!==value);message.textContent='Saved';markActivity(ep,sc,'GM notes saved');refreshExecutionViews()
- });save.disabled=true;
- note.oninput=()=>{note.dataset.dirty='true';message.textContent='Unsaved changes'};
- message.executionRefresh=async()=>{
-  if(note.dataset.dirty==='true')return;
-  const value=await get('gm_records',key);
-  if(note.dataset.dirty==='true')return;
-  const legacy=value===undefined&&legacyKey?await get('gm_records',legacyKey):null;if(note.dataset.dirty==='true')return;baseline=value;note.value=typeof value==='string'?value:[prepared,typeof legacy==='string'&&legacy?'Personal notes\n'+legacy:''].filter(Boolean).join('\n\n');note.disabled=save.disabled=false;note.placeholder='GM notes';
- };
- box.append(save,message);
- message.executionRefresh().catch(e=>message.textContent='Unable to load GM notes: '+e.message);
- return box
 }
 function episodeBrief(ep){
  const brief=E('div');brief.className='episode-overview-content';
- const player=E('div');player.className='player-publication';player.append(publicationText(ep,null,'text'));brief.append(player,privateNotesBox(ep,null,'note:episode:'+ep.id,String(moduleEdition(ep)?.intro||ep.gm||'')));
+ const player=E('div');player.className='player-publication';player.append(publicationText(ep,null,'text'));brief.append(player);
  const clocks=episodeClocks(ep);if(clocks.length){const section=E('div');section.className='publication-clocks';section.append(E('h4','EPISODE CLOCKS'));for(const c of clocks)clockInline(section,ep,null,c,'episode');brief.append(section)}return brief
 }
 function episodeHandoff(ep,next){const handoff=E('div');if(ep.id==='E01')handoff.append(E('p','During downtime, review whether the Nera encounter earned VT01 eligibility. Offer it only if the established fiction supports it; do not start the venture during the main score.'));const spec=pack.episodeResolution?.find(x=>x.id===ep.id);if(spec){handoff.append(E('h4','Record before moving on'));for(const field of spec.fields||[])handoff.append(E('p','• '+field));for(const check of spec.checks||[])handoff.append(E('p','Conditional: '+check.label+' · '+check.target+' '+(check.delta>0?'+':'')+check.delta));executionButton(handoff,'Episode resolution and conditional consequences',async()=>{const {body}=executionDialog('Episode resolution');await episodeResolutionPanel(body,ep)})}for(const [title,label] of [['System Heat and Wanted Levels','Heat and faction status'],['Post-adventure downtime','Downtime'],['Port of Call — optional ventures','Eligible ventures']])executionButton(handoff,label,()=>executionJump(title));if(next){handoff.append(E('h4','Next prepared episode: '+next.id+' · '+next.title),E('p','Treat the next episode as a possible hook, not a guaranteed destination.'));handoff.append(B('Read next episode narrative',()=>openEpisodeModule(next,null)))}else handoff.append(E('p','Season conclusion: preserve witnessed outcomes and unresolved leads for later series.'));return handoff}
 function episodeOpening(ep){const p=E('div');p.append(publicationText(ep,null,'crawl'));return p}
-function episodeModule(ep){const article=E('article');article.className='module-reader';article.append(E('small','SERIES I · PRIVATE GM ADVENTURE'),E('h2',ep.title),E('h3','Opening Crawl'),episodeOpening(ep),E('h3','Episode overview'),episodeBrief(ep));for(const sc of ep.scenes)article.append(sceneChapter(ep,sc));collapsible(article,'Between episodes — resolution, downtime and next hooks',[episodeHandoff(ep,pack.episodes[pack.episodes.indexOf(ep)+1])]);return article}
+function episodeModule(ep){const article=E('article');article.className='module-reader';article.append(E('small','SERIES I · PRIVATE GM ADVENTURE'),E('h2',ep.title),episodeOpening(ep),E('h3','Episode overview'),episodeBrief(ep));for(const sc of ep.scenes)article.append(sceneChapter(ep,sc));collapsible(article,'Between episodes — resolution, downtime and next hooks',[episodeHandoff(ep,pack.episodes[pack.episodes.indexOf(ep)+1])]);return article}
 function openEpisodeModule(ep){const d=E('dialog');d.className='module-dialog';d.setAttribute('aria-label',ep.title+' GM adventure module');const bar=E('div');bar.className='module-reader-bar';const close=E('button','Close module');close.type='button';close.onclick=()=>{if(!d.querySelector('textarea[data-dirty=true]')||confirm('Discard unsaved notes or drafts?'))d.close()};bar.append(E('strong',ep.id+' · Full episode narrative'),close);d.append(bar,episodeModule(ep));d.addEventListener('cancel',e=>{if(d.querySelector('textarea[data-dirty=true]')&&!confirm('Discard unsaved notes or drafts?'))e.preventDefault()});d.addEventListener('close',()=>{d.remove();refreshExecutionViews()},{once:true});document.body.append(d);d.showModal();close.focus()}
 async function episodeStoryGuide(parent,ep,sceneIndex,go,nav){const next=pack.episodes[pack.episodes.indexOf(ep)+1];const head=E('div');head.className='episode-header';head.append(B('Read full episode narrative',()=>openEpisodeModule(ep)));rememberedAccordion(head,'Opening Crawl',[episodeOpening(ep)],ep.id+':crawl',true);rememberedAccordion(head,'Episode overview',[episodeBrief(ep)],ep.id+':overview',true);const activity=uiRead('activity');const latest=E('p',activity?'Latest GM activity: '+activity.label+' · '+new Date(activity.time).toLocaleString():'');latest.className='latest-gm-activity';head.append(latest);parent.append(head,E('h2','Scene guide'),nav);const sc=ep.scenes[sceneIndex],panel=E('div');panel.className='story-guide module-reader';panel.append(E('h3','GM story navigator'),E('p',ep.id+' · '+ep.title+' — '+(sc?'Scene '+(sceneIndex+1)+' of '+ep.scenes.length+': '+sc.title:'Resolution and handover')));if(sc)panel.append(sceneChapter(ep,sc));else await episodeResolutionPanel(panel,ep);parent.append(panel);rememberedAccordion(parent,'Between episodes — resolution, downtime and next hooks',[episodeHandoff(ep,next)],ep.id+':handoff')}
 async function gm(){try{await gmInvitations()}catch(e){const p=S('Campaign players and invitations');p.append(E('p','Invitation service unavailable: '+e.message),B('Retry loading campaign',()=>home()))}const p=S('Private adventure pack');pack=await get('gm_records','pack');const f=E('input');f.type='file';f.accept='.json';p.append(f,B('Upload / replace prepared pack',async()=>{const x=JSON.parse(await f.files[0].text());if(!Array.isArray(x.episodes))throw Error('Invalid pack');await put('gm_records','pack',x);await home()}));if(!pack)return;await strategyPanel();await factionTurnPanel();gmNpcRoster();await investigationPanel();await personalStoryPanel();await continuityPanel();await crewPanel(true);await shipUpgradePanel();await maintenancePanel();await pressurePanel(true);await downtimePanel();await venturePanel(true);await rollInbox();const guide=S('Episode guide');const sel=E('select');for(const ep of pack.episodes){const o=E('option',ep.id+' · '+ep.title);o.value=ep.id;sel.append(o)}guide.append(sel);const scenes=E('div');guide.append(scenes);
