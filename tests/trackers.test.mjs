@@ -92,3 +92,12 @@ test('personal quest effects allow own relationship adjustments and linked clock
  assert.throws(()=>validateTracker({...cfg,rules:[{...cfg.rules[0],effects:[{target:'relationship:N01',delta:3}]}]}));
  assert.throws(()=>validateTracker({...cfg,rules:[{...cfg.rules[0],effects:[{target:'relationship:N01',action:'activate'}]}]}));
 });
+
+test('prepared Adventure clocks retain intermediate consequences and guarded links on revert',()=>{
+ const spec={key:'scene:E06-C02',title:'Stabilize essential systems',min:0,max:4,rules:[trackerRule('midpoint',2,'up','Services partly stabilized'),{...trackerRule('completion',4,'up','Services stabilized'),effects:[{target:'scene:E06-C01',delta:-2,unfinished:true}]}]};
+ const original=trackerDefaults(spec);
+ assert.equal(validateTracker(original),original);
+ const edited={...original,rules:[trackerRule('custom',4,'up','Edited')]};
+ assert(trackerContentChanged(edited,original));
+ assert.deepEqual(restoreTrackerContent(edited,original).rules.map(r=>({...r,effects:r.effects||[]})),original.rules.map(r=>({...r,effects:r.effects||[]})));
+});
