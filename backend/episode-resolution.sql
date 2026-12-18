@@ -19,6 +19,7 @@ if (select count(*) from jsonb_array_elements(p_checks))<>(select count(distinct
 for x in select value from jsonb_array_elements(p_checks) loop
 select v into rule from jsonb_array_elements(spec->'checks') v where v->>'id'=x->>'id';
 if rule is null then raise exception 'Unknown episode consequence';end if;
+if exists(select 1 from public.gm_records where campaign_id=p_campaign and id='resolution-action:'||p_episode||':'||(rule->>'id')) then raise exception 'Consequence already applied';end if;
 src=trim(coalesce(x->>'source',''));reason=trim(coalesce(x->>'reason',''));
 if src='' or reason='' then raise exception 'Consequence needs source and justification';end if;
 if rule->>'target'='FC05' and exists(select 1 from public.gm_records where campaign_id=p_campaign and id='evidence-credit:'||lower(src)) then raise exception 'Evidence already credited: %',src;end if;
