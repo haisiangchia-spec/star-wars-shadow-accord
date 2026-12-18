@@ -14,7 +14,7 @@ export function validateTracker(config){
  if(!config.title.trim())throw Error('Enter a player-visible clock title.');
  if(!Number.isInteger(config.min)||!Number.isInteger(config.max)||config.min>=config.max)throw Error('Invalid clock range.');
  const ids=new Set();
- for(const r of config.rules){if(!r.id||ids.has(r.id)||!Number.isInteger(r.at)||r.at<config.min||r.at>config.max||!['up','down'].includes(r.direction)||!r.text.trim())throw Error('Each consequence needs a unique ID, valid threshold and text.');ids.add(r.id)}
+ for(const r of config.rules){if(!r.id||ids.has(r.id)||!Number.isInteger(r.at)||r.at<config.min||r.at>config.max||!['up','down'].includes(r.direction)||!r.text.trim())throw Error('Each consequence needs a unique ID, valid threshold and text.');ids.add(r.id);const targets=new Set();for(const effect of r.effects||[]){if(!/^(scene|campaign):[\w-]+$/.test(effect.target)||targets.has(effect.target)||![-3,-2,-1,1,2,3,5].includes(effect.delta))throw Error('Each linked clock needs a unique target and valid adjustment.');targets.add(effect.target)}}
  return config;
 }
 export function trackerGroups(specs,group,search='',publication='All'){
@@ -62,9 +62,9 @@ export function trackerConfig(spec,saved){
  return saved?{...original,...saved,description:saved.description||original.description}:original;
 }
 export function trackerContentChanged(value,original){
- const content=x=>({title:x.title.trim(),description:x.description.trim(),rules:(x.rules||[]).map(r=>({id:r.id,at:r.at,direction:r.direction,text:r.text.trim(),share:!!r.share}))});
+ const content=x=>({title:x.title.trim(),description:x.description.trim(),rules:(x.rules||[]).map(r=>({id:r.id,at:r.at,direction:r.direction,text:r.text.trim(),share:!!r.share,effects:(r.effects||[]).map(e=>({target:e.target,delta:e.delta}))}))});
  return JSON.stringify(content(value))!==JSON.stringify(content(original));
 }
 export function restoreTrackerContent(current,original){
- return {...current,title:original.title,description:original.description,rules:original.rules.map(r=>({...r}))};
+ return {...current,title:original.title,description:original.description,rules:original.rules.map(r=>({...r,...(r.effects?{effects:r.effects.map(e=>({...e}))}:{})}))};
 }
