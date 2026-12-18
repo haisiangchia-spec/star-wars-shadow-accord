@@ -261,6 +261,15 @@ try{
      const sceneResolution=page.locator('.story-guide details').filter({has:page.locator('summary').getByText('Scene resolution',{exact:true})});
      await sceneResolution.locator('summary').click();
      await sceneResolution.getByRole('button',{name:'Port chatter',exact:true}).waitFor();
+     const consequences=sceneResolution.locator('.resolution-consequences');
+     const venturesCategory=consequences.locator('.resolution-venture-category');
+     await venturesCategory.getByRole('heading',{name:'Ventures',exact:true}).waitFor();
+     assert.equal(await venturesCategory.locator('.resolution-row .resolution-reference').innerText(),'Personal outing');
+     assert.equal(await venturesCategory.locator('.resolution-row .resolution-apply').innerText(),'Unlock');
+     const plotHeading=consequences.getByRole('heading',{name:'Plots & Rumours',exact:true});
+     assert.equal(await plotHeading.evaluate(h=>getComputedStyle(h).fontSize),await venturesCategory.locator('h5').evaluate(h=>getComputedStyle(h).fontSize));
+     assert.equal(await sceneResolution.getByRole('button',{name:/Relationship consequence|Episode clock consequence/}).count(),0);
+
      assert.equal(await sceneResolution.getByRole('heading',{name:'Campaign clocks',exact:true}).count(),0);
      assert.equal(await sceneResolution.getByRole('heading',{name:'Episode and scene clocks',exact:true}).count(),0);
      await sceneResolution.getByRole('button',{name:'Port chatter',exact:true}).click();
@@ -395,6 +404,9 @@ try{
      const towerResolution=tower.locator('details').filter({has:page.locator('summary').getByText('Scene resolution',{exact:true})});
      await towerResolution.locator('summary').click();
      await towerResolution.locator('[data-resolution-id="E01-S03:rule:0"]').waitFor();
+     assert.equal(await towerResolution.getByRole('button',{name:/Relationship consequence|Episode clock consequence/}).count(),0);
+     assert.equal(await towerResolution.getByRole('heading',{name:'Ventures',exact:true}).count(),0);
+
      assert.equal(await towerResolution.locator('.resolution-clock-note').count(),0);
      assert.equal(await towerResolution.locator('[data-resolution-id="E01-S03:rule:0"] .resolution-reference').innerText(),'Recover encrypted archive');
      assert.equal(await towerResolution.locator('[data-resolution-id="E01-S03:rule:0"] .resolution-apply').innerText(),'+2');
