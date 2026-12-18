@@ -216,7 +216,7 @@ try{
      await notesModal.getByRole('button',{name:'Save GM notes'}).click();await closeNotes();
      assert.equal((await page.evaluate(()=>window.qaRecords())).private['note:scene:E01-S01'],'SECRET edited scene notes');
      assert.equal(await material.locator('.scene-location-card').count(),2);
-     assert.equal(await material.locator('.scene-material-cards select').count(),0);
+     assert.equal(await material.locator('.scene-location-card select').count(),0);assert.equal(await material.locator('.scene-character-card select:visible').count(),0);
      assert.equal(await page.locator('.episode-header .scene-location-card').count(),0);
      const baseCard=material.locator('[data-location-id="l01"]'),roomCard=material.locator('[data-location-id="l02"]');
      await assertView(baseCard);assert.equal(await baseCard.locator('.content-view-title').innerText(),'Adelphi Base');
