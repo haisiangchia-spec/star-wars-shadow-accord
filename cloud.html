@@ -25,6 +25,7 @@
 .journal-card-open{display:flex;width:100%;text-align:left;border:0;background:none;margin:0;padding:3px;align-items:flex-start;gap:10px;font:inherit;color:var(--ink);white-space:normal}.journal-card-open:hover{color:var(--ink);background:#e9dfcc55}.journal-card-art{display:block;flex:0 0 90px;max-width:90px}.journal-card-art img{display:block;max-width:100%;max-height:100px;object-fit:contain}.journal-card-copy{display:block;text-align:left}.journal-card-copy strong,.journal-card-summary{display:block}.journal-card-summary{margin:3px 0;font-size:15px;line-height:1.45}.scene-material-cards .journal-card{margin:7px 0}.scene-material-cards .publication-switch{margin-left:8px}.execution-dialog .gm-private textarea,.execution-dialog .player-publication textarea{width:100%;resize:vertical}.scene-gm-notes textarea{min-height:120px}
 .scene-material-cards .journal-card{padding:10px}.scene-card-header{display:flex;gap:10px;align-items:center;min-width:0}.scene-card-header .scene-card-art{flex:0 0 76px;max-width:76px;margin:0;min-height:0;padding:0}.scene-card-header .scene-card-art img{display:block;max-width:100%;max-height:94px;object-fit:contain}.scene-card-header .scene-card-title{flex:1;min-width:0;margin:0}.material-card .publication-title,.scene-card-title input{font-weight:700;width:100%;min-width:0}.scene-location-card .scene-card-header{display:flex;flex-direction:column;align-items:stretch;gap:6px}.scene-location-card .scene-card-header .scene-card-art{width:100%;max-width:none;flex:none;aspect-ratio:auto}.scene-location-card .scene-card-header .scene-card-art img{width:100%;height:auto;max-height:none;object-fit:contain}.scene-location-card .scene-card-title{width:100%}.scene-card-title input,.scene-material-fields textarea{display:block;margin:4px 0}.scene-material-cards .gm-notes-action{flex:none;margin:0}.scene-material-fields label{display:block}.scene-material-fields textarea{width:100%;resize:vertical;min-height:75px}.scene-material-cards .publication-actions{margin-top:5px;flex-wrap:wrap;align-items:center}.scene-material-cards .publication-switch{margin-left:0}.scene-material-cards .card-save-status:empty{display:none}
 .confirmation-dialog{max-width:440px;width:calc(100% - 28px)}.confirmation-dialog .confirmation-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:16px}.confirmation-dialog .confirmation-actions button{min-height:44px;margin:0}.confirmation-dialog .confirm-action{background:var(--rust);color:#fff;border-color:var(--rust)}.confirmation-dialog p{margin:12px 0;line-height:1.5}
+.read-first [hidden]{display:none!important}.content-view-title{display:block;font-weight:700;font-size:1.05rem;line-height:1.4;margin:4px 0;overflow-wrap:anywhere}.scene-card-header .content-view-title{flex:1;min-width:0}.content-view-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;margin:8px 0}.material-notes-dialog .content-view-text{min-height:2em}.content-edit-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}.content-edit-actions>button{margin:0;min-height:44px}
 </style></head><body><h1>The Shadow Accord</h1><div class="header-meta"><small>Campaign companion</small><a href="index.html">Offline GM workspace</a></div><div id="status" role="status"></div><main id="app"></main><script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 import {groups,actions,rating,attribute,roll,resistance,normalize,stressChange,enteredResult,resistanceCost} from './rules.mjs';
@@ -43,7 +44,7 @@ let helpEl=null,helpTimer=null;function hideHelp(){clearTimeout(helpTimer);if(he
 function selectNav(g){if(navBar&&!Array.from(navBar.querySelectorAll('button')).some(b=>b.dataset.group===g))g='adventure';navGroup=g;hideHelp();for(const el of app.querySelectorAll(':scope > .app-panel'))el.hidden=el.dataset.group!==g;for(const b of navBar?.querySelectorAll('button')||[])b.setAttribute('aria-pressed',String(b.dataset.group===g))}function makeNav(){navBar=E('nav');navBar.className='nav';navBar.setAttribute('aria-label','Campaign navigation');const labels={adventure:'Adventure',characters:'Characters',ship:'Ship',journal:'Journal',strategy:'Strategy',port:'Port',history:'History',rules:'Rules'};for(const g of Object.keys(labels)){if(member.role!=='gm'&&['history'].includes(g))continue;const b=B(labels[g],()=>selectNav(g));b.dataset.group=g;b.prepend(svgIcon(navIcons[g]));helpFor(b,labels[g]);navBar.append(b)}app.append(navBar);navMode=true;selectNav(navGroup)}
 function collapsible(parent,title,children,open=false){const d=E('details'),sum=E('summary',title);d.open=open;d.append(sum,...children);parent.append(d);return d}
 function progressClock(title,n,m,opts={}){const row=E('div');row.className='clock-row'+(opts.dormant?' dormant':'');row.dataset.large=String(m>=12);row.tabIndex=0;const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 44 44');svg.setAttribute('aria-hidden','true');m=Math.max(1,Math.min(64,Number(m)||4));n=Math.max(0,Math.min(m,Number(n)||0));for(let i=0;i<m;i++){const p=document.createElementNS(ns,'path'),a=(i/m*2-.5)*Math.PI,b=((i+1)/m*2-.5)*Math.PI;p.setAttribute('d',m===1?'M22 3 A19 19 0 1 1 21.99 3Z':'M22 22 L'+(22+19*Math.cos(a))+' '+(22+19*Math.sin(a))+' A19 19 0 '+(m===1?1:0)+' 1 '+(22+19*Math.cos(b))+' '+(22+19*Math.sin(b))+' Z');p.setAttribute('fill',i<n?(opts.color||'#A55A26'):'#F5EDDF');p.setAttribute('stroke','#766957');p.setAttribute('stroke-width','1.2');svg.append(p)}const lab=E('span',title);lab.className='clock-label';const count=E('span',(opts.dormant?'Dormant · ':'')+n+'/'+m+(n===m?' ✓':''));count.className='clock-count';row.append(svg,lab,count);helpFor(row,title+' · '+n+'/'+m+(opts.dormant?' · Dormant':'')+(opts.help?'\n'+opts.help:''));return row}
-const uiPaths={lock:'M6 10h12v11H6z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',heat:actionGlyphs.heat,wanted:'M12 3l9 5v8l-9 5-9-5V8z M12 7v6 M12 16h.1',reduction:'M4 6h16 M6 10l6 8 6-8',stress:'M2 12h4l3-7 4 14 3-7h6',trauma:'M12 21L3 12a5 5 0 0 1 9-5 5 5 0 0 1 9 5z M12 9v6',cred:'M4 5h16v14H4z M8 9h8 M8 15h8',xp:'M12 2l3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1z',stash:'M4 7h16v14H4z M3 3h18v4H3z M9 11h6',engines:'M8 3h8l2 12H6z M8 19v3 M12 17v5 M16 19v3',hull:'M12 3l8 3v7l-8 8-8-8V6z',comms:'M4 5a12 12 0 0 1 16 0 M7 9a8 8 0 0 1 10 0 M10 13a3 3 0 0 1 4 0 M12 17v4',weapons:'M12 2v5 M12 17v5 M2 12h5 M17 12h5 M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14z',quality:'M12 3l9 6-9 12L3 9z M3 9h18',gambit:'M4 4h16v16H4z M8 8h.1 M16 8h.1 M12 12h.1 M8 16h.1 M16 16h.1',upkeep:'M14 3a6 6 0 0 0-6 8l-5 7 3 3 7-5a6 6 0 0 0 8-6l-5 2-4-4z',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',hide:'M3 3l18 18 M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z',left:'M15 4l-8 8 8 8',right:'M9 4l8 8-8 8',refresh:'M20 8a8 8 0 1 0 0 8 M20 3v5h-5',plus:'M12 4v16 M4 12h16',minus:'M4 12h16',save:'M4 3h13l3 3v15H4z M8 3v7h8V3 M8 21v-7h8v7',dice:'M4 4h16v16H4z M8 8h.1 M16 16h.1 M12 12h.1'};function iconButton(label,key,fn,short=''){const b=B('',fn);if(short)b.append(document.createTextNode(short));b.classList.add('icon-btn');b.prepend(svgIcon(uiPaths[key]||navIcons[key]||uiPaths.dice));helpFor(b,label);return b}function statTile(label,value,key,help=''){const tile=E('div');tile.className='sheet-stat';tile.tabIndex=0;tile.append(svgIcon(uiPaths[key]||uiPaths.quality),E('strong',value),E('span',label));helpFor(tile,label+': '+value+(help?'\n'+help:''));return tile}function labelledPips(label,value,max=3){const r=E('div');r.className='action-row';const p=E('span');p.className='pips';p.textContent=Array.from({length:max},(_,i)=>i<value?'●':'○').join('');r.append(E('span',label),p);return r}
+const uiPaths={edit:actionGlyphs.edit,close:actionGlyphs.close,lock:'M6 10h12v11H6z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',heat:actionGlyphs.heat,wanted:'M12 3l9 5v8l-9 5-9-5V8z M12 7v6 M12 16h.1',reduction:'M4 6h16 M6 10l6 8 6-8',stress:'M2 12h4l3-7 4 14 3-7h6',trauma:'M12 21L3 12a5 5 0 0 1 9-5 5 5 0 0 1 9 5z M12 9v6',cred:'M4 5h16v14H4z M8 9h8 M8 15h8',xp:'M12 2l3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1z',stash:'M4 7h16v14H4z M3 3h18v4H3z M9 11h6',engines:'M8 3h8l2 12H6z M8 19v3 M12 17v5 M16 19v3',hull:'M12 3l8 3v7l-8 8-8-8V6z',comms:'M4 5a12 12 0 0 1 16 0 M7 9a8 8 0 0 1 10 0 M10 13a3 3 0 0 1 4 0 M12 17v4',weapons:'M12 2v5 M12 17v5 M2 12h5 M17 12h5 M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14z',quality:'M12 3l9 6-9 12L3 9z M3 9h18',gambit:'M4 4h16v16H4z M8 8h.1 M16 8h.1 M12 12h.1 M8 16h.1 M16 16h.1',upkeep:'M14 3a6 6 0 0 0-6 8l-5 7 3 3 7-5a6 6 0 0 0 8-6l-5 2-4-4z',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',hide:'M3 3l18 18 M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z',left:'M15 4l-8 8 8 8',right:'M9 4l8 8-8 8',refresh:'M20 8a8 8 0 1 0 0 8 M20 3v5h-5',plus:'M12 4v16 M4 12h16',minus:'M4 12h16',save:'M4 3h13l3 3v15H4z M8 3v7h8V3 M8 21v-7h8v7',dice:'M4 4h16v16H4z M8 8h.1 M16 16h.1 M12 12h.1'};function iconButton(label,key,fn,short=''){const b=B('',fn);if(short)b.append(document.createTextNode(short));b.classList.add('icon-btn');b.prepend(svgIcon(uiPaths[key]||navIcons[key]||uiPaths.dice));helpFor(b,label);return b}function statTile(label,value,key,help=''){const tile=E('div');tile.className='sheet-stat';tile.tabIndex=0;tile.append(svgIcon(uiPaths[key]||uiPaths.quality),E('strong',value),E('span',label));helpFor(tile,label+': '+value+(help?'\n'+help:''));return tile}function labelledPips(label,value,max=3){const r=E('div');r.className='action-row';const p=E('span');p.className='pips';p.textContent=Array.from({length:max},(_,i)=>i<value?'●':'○').join('');r.append(E('span',label),p);return r}
 const S=t=>{const s=E('section');s.append(E('h2',t));if(navMode){s.className='app-panel';s.dataset.group=Object.keys(uiGroups).find(g=>uiGroups[g].includes(t))||'history';s.hidden=s.dataset.group!==navGroup;}app.append(s);return s};
 const I=(s,label,type='text',value='')=>{const l=E('label',label),i=E('input');i.type=type;i.value=value;l.append(i);s.append(l);return i};
 const T=(s,value='')=>{const t=E('textarea');t.value=value;s.append(t);return t};
@@ -212,18 +213,26 @@ function publicationConfirm(title,message,action){
 }
 function publicationEditor(ep,sc,opts){
  const {title,txt,controls,message,original}=opts,fields=[title,txt];
- let baseline,previousPublic,legacySummary='',loaded=false,revision=0;
+ let baseline,previousPublic,legacySummary='',loaded=false,revision=0,editing=false,savedValue=original;
+ const card=controls.closest('.material-card,.scene-location-card,.scene-character-card');card.classList.add('read-first');
+ const viewTitle=E('strong',original.title);viewTitle.className='content-view-title';title.parentElement.before(viewTitle);
+ const viewText=E('div',original.text||'');viewText.className='content-view-text';txt.before(viewText);
+ const setMode=on=>{editing=on;card.dataset.mode=on?'edit':'view';sync()};
  const dirty=()=>txt.dataset.dirty==='true';txt.dataset.dirty='false';
  const normalize=opts.normalize||((v)=>v);
  const body=()=>opts.body({title:title.value.trim(),text:txt.value.trim(),summary:legacySummary});
  const sameOriginal=v=>!v||(String(v.title||'').trim()===String(original.title||'').trim()&&String(v.text||'').trim()===String(original.text||'').trim());
- const sync=()=>{saveButton.disabled=!loaded;revert.disabled=!loaded||(sameOriginal(body())&&sameOriginal(baseline)&&sameOriginal(previousPublic))};
+ const sync=()=>{
+  title.parentElement.hidden=txt.hidden=!editing;viewTitle.hidden=viewText.hidden=editing;viewTitle.textContent=title.value;viewText.textContent=txt.value;
+  editButton.hidden=editing;editButton.disabled=!loaded;saveButton.hidden=revert.hidden=cancel.hidden=!editing;saveButton.disabled=!loaded;
+  revert.disabled=!loaded||(sameOriginal(body())&&sameOriginal(baseline)&&sameOriginal(previousPublic))
+ };
  for(const f of fields){f.disabled=true;f.oninput=()=>{txt.dataset.dirty='true';message.textContent='Unsaved changes';sync()}}
  const publicRecord=opts.getPublic||opts.getPublished;
  const validate=v=>{if(!v.title||!v.text)throw Error('Enter a player-visible title and text');return v};
  const persist=async(value,expectedDraft)=>{
   if(JSON.stringify(await get('gm_records',opts.draftKey))!==JSON.stringify(expectedDraft))throw Error('Material changed elsewhere. Reopen before saving.');
-  await put('gm_records',opts.draftKey,value);baseline=value
+  await put('gm_records',opts.draftKey,value);baseline=value;savedValue=value
  };
  async function save(restore=false){
   if(!loaded)throw Error('Material is still loading');
@@ -235,24 +244,26 @@ function publicationEditor(ep,sc,opts){
   if(restore){title.value=value.title;txt.value=value.text;legacySummary=value.summary||''}
   txt.dataset.dirty=String(JSON.stringify(body())!==JSON.stringify(value));
   message.textContent=published?'Published':restore?'Original restored':'Draft saved';
-  markActivity(ep,sc,opts.label+(restore?' reverted':published?' updated':' draft saved'));sync();refreshExecutionViews()
+  markActivity(ep,sc,opts.label+(restore?' reverted':published?' updated':' draft saved'));if(!dirty())setMode(false);else sync();refreshExecutionViews()
  }
+ const editButton=iconButton('Edit','edit',()=>setMode(true));
+ const cancel=iconButton('Cancel edit','close',async()=>{if(dirty()&&!await publicationConfirm('Discard unsaved changes?','Return to the saved version without saving these edits?','Discard'))return;title.value=savedValue.title;txt.value=savedValue.text||'';legacySummary=savedValue.summary||'';txt.dataset.dirty='false';message.textContent='';setMode(false);refreshExecutionViews()});
  const saveButton=iconButton('Save','save',()=>save(false));
  const revert=iconButton('Revert to original','refresh',()=>save(true));const clickRevert=revert.onclick;revert.onclick=async()=>{await clickRevert();sync()};
  const load=async()=>{
   const seq=++revision;const [released,publicValue,draft]=await Promise.all([opts.getPublished(),publicRecord(),get('gm_records',opts.draftKey)]);
   if(seq!==revision)return released;
   const current=publicValue?normalize(publicValue):undefined;previousPublic=current;
-  if(!dirty()){baseline=draft;const v=normalize(draft||current||original);title.value=v.title;txt.value=v.text||'';legacySummary=v.summary||''}
+  if(!dirty()){baseline=draft;const v=normalize(draft||current||original);savedValue=v;title.value=v.title;txt.value=v.text||'';legacySummary=v.summary||''}
   if(!loaded)message.textContent='';loaded=true;for(const f of fields)f.disabled=false;sync();return released
  };
  publicationSwitch(controls,opts.switchLabel||'Publish '+opts.label,load,async on=>{
   if(!loaded)throw Error('Material is still loading');
-  if(on){const value=validate(body());await persist(value,baseline);await opts.publish(value);previousPublic=value;txt.dataset.dirty=String(JSON.stringify(body())!==JSON.stringify(value));message.textContent='Published';markActivity(ep,sc,opts.label+' published')}
+  if(on){const value=validate(body());await persist(value,baseline);await opts.publish(value);previousPublic=value;txt.dataset.dirty=String(JSON.stringify(body())!==JSON.stringify(value));message.textContent='Published';markActivity(ep,sc,opts.label+' published');if(!dirty())setMode(false)}
   else{if(!await publicationConfirm('Unpublish material?',opts.withdrawMessage||'Remove this material from player view? Players may already have read it.','Unpublish'))return;await opts.withdraw();if(!dirty())message.textContent='Unpublished';markActivity(ep,sc,opts.label+' unpublished')}
   sync();refreshExecutionViews()
  });
- controls.append(saveButton,...(opts.afterSave?[opts.afterSave]:[]),revert);sync()
+ controls.append(editButton,saveButton,...(opts.afterSave?[opts.afterSave]:[]),revert,cancel);setMode(false)
 }
 function publicationText(ep,sc,kind){
  const id=kind==='crawl'?'crawl:'+ep.id:sc?.id||'episode-brief:'+ep.id;
@@ -309,14 +320,20 @@ function locationEditor(id,parent,loadPublished,updatePublished){
 }
 async function openMaterialNotes(opts,title){
  const {d,body}=executionDialog('GM Notes · '+title);d.classList.add('material-notes-dialog');
- const box=E('div');box.className='gm-private';body.append(box);
- const notes=T(box,'');notes.rows=8;notes.disabled=true;notes.setAttribute('aria-label','GM-only information');notes.placeholder='Loading GM notes…';notes.dataset.dirty='false';
- const message=E('small');message.setAttribute('role','status');let baseline;
+ const box=E('div');box.className='gm-private read-first';body.append(box);
+ const preview=E('div','Loading GM notes…');preview.className='content-view-text';box.append(preview);
+ const notes=T(box,'');notes.rows=8;notes.disabled=true;notes.setAttribute('aria-label','GM-only information');notes.placeholder='GM notes';notes.dataset.dirty='false';
+ const actions=E('div');actions.className='content-edit-actions';box.append(actions);
+ const message=E('small');message.setAttribute('role','status');let baseline,savedText='',loaded=false,editing=false;
+ const setMode=on=>{editing=on;box.dataset.mode=on?'edit':'view';notes.hidden=!on;preview.hidden=on;preview.textContent=loaded?(savedText||'No GM notes yet.'):'Loading GM notes…';edit.hidden=on;edit.disabled=!loaded;save.hidden=cancel.hidden=!on;save.disabled=!loaded};
+ const edit=iconButton('Edit','edit',()=>setMode(true));
+ const cancel=iconButton('Cancel edit','close',async()=>{if(notes.dataset.dirty==='true'&&!await publicationConfirm('Discard unsaved notes?','Return to the saved GM notes without saving these edits?','Discard'))return;notes.value=savedText;notes.dataset.dirty='false';message.textContent='';setMode(false)});
  const save=iconButton('Save GM notes','save',async()=>{
   if(await get('gm_records',opts.privateKey)!==baseline)throw Error('GM notes changed elsewhere. Reopen before saving.');
-  const value=notes.value;await put('gm_records',opts.privateKey,value);baseline=value;notes.dataset.dirty=String(notes.value!==value);message.textContent='Saved';opts.onSave?.();refreshExecutionViews()
- });save.disabled=true;notes.oninput=()=>{notes.dataset.dirty='true';message.textContent='Unsaved changes'};box.append(save,message);
- try{baseline=await get('gm_records',opts.privateKey);const legacy=baseline===undefined&&opts.legacyKey?await get('gm_records',opts.legacyKey):null;notes.value=typeof baseline==='string'?baseline:[opts.prepared,typeof legacy==='string'&&legacy?'Personal notes\n'+legacy:''].filter(Boolean).join('\n\n');notes.disabled=save.disabled=false;notes.placeholder='GM notes';opts.extra?.(body);if(d.open)notes.focus()}catch(e){message.textContent=e.message||String(e)}
+  const value=notes.value;await put('gm_records',opts.privateKey,value);baseline=value;savedText=value;notes.dataset.dirty=String(notes.value!==value);message.textContent='Saved';opts.onSave?.();if(notes.dataset.dirty!=='true')setMode(false);refreshExecutionViews()
+ });
+ notes.oninput=()=>{notes.dataset.dirty='true';message.textContent='Unsaved changes'};actions.append(edit,save,cancel);box.append(message);setMode(false);
+ try{baseline=await get('gm_records',opts.privateKey);const legacy=baseline===undefined&&opts.legacyKey?await get('gm_records',opts.legacyKey):null;savedText=typeof baseline==='string'?baseline:[opts.prepared,typeof legacy==='string'&&legacy?'Personal notes\n'+legacy:''].filter(Boolean).join('\n\n');notes.value=savedText;loaded=true;notes.disabled=false;setMode(false);opts.extra?.(body)}catch(e){message.textContent=e.message||String(e)}
 }
 function sceneMaterialCard(parent,ep,sc,opts){
  const card=E('div');card.className='journal-card '+opts.className;card.dataset[opts.dataKey]=opts.id;parent.append(card);

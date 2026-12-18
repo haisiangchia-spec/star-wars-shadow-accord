@@ -114,22 +114,30 @@ try{
    if(width===375){
      const confirmation=page.locator('dialog.confirmation-dialog');
      async function chooseConfirmation(action){await confirmation.getByRole('button',{name:action,exact:true}).click();await confirmation.waitFor({state:'detached'});await page.waitForFunction(()=>!window.qaBusy())}
+     async function assertView(card){await card.locator('.content-view-text').waitFor({state:'visible'});assert.equal(await card.locator('textarea:visible').count(),0);assert.equal(await card.getByRole('button',{name:'Edit',exact:true}).count(),1);assert.equal(await card.getByRole('button',{name:'Save',exact:true}).count(),0)}
+     async function startEdit(card){await card.getByRole('button',{name:'Edit',exact:true}).click();await card.locator('textarea').waitFor({state:'visible'});assert.equal(await card.getAttribute('data-mode'),'edit')}
      async function testNarrativeCard(card,id,label){
+       await assertView(card);
+       const original=await card.locator('.content-view-text').innerText();
+       await startEdit(card);
        const titleField=card.getByRole('textbox',{name:'Player-visible title'});
        assert.equal(await titleField.evaluate(el=>el.parentElement.textContent.trim()),'');
        assert.equal(await titleField.evaluate(el=>getComputedStyle(el).fontWeight),'700');
-       const original=await card.locator('textarea').inputValue(),revert=card.getByRole('button',{name:'Revert to original'}),save=card.getByRole('button',{name:'Save',exact:true}),toggle=card.getByRole('switch',{name:'Publish '+label});
+       const revert=card.getByRole('button',{name:'Revert to original'}),save=card.getByRole('button',{name:'Save',exact:true}),toggle=card.getByRole('switch',{name:'Publish '+label});
        assert(await revert.isDisabled());
-       await card.locator('textarea').fill('Unpublished draft for '+label);
-       assert(await revert.isEnabled());await save.click();
+       await card.locator('textarea').fill('Discard this edit');
+       await card.getByRole('button',{name:'Cancel edit'}).click();await chooseConfirmation('Discard');await assertView(card);
+       assert.equal(await card.locator('.content-view-text').innerText(),original);
+       await startEdit(card);await card.locator('textarea').fill('Unpublished draft for '+label);
+       assert(await revert.isEnabled());await save.click();await assertView(card);
        assert(!(''+id in (await page.evaluate(()=>window.qaRecords())).shared));
-       await revert.click();assert.equal(await card.locator('textarea').inputValue(),original);
-       assert(await revert.isDisabled());
-       await toggle.click();await card.locator('textarea').fill('Shared edit for '+label);await save.click();
+       await startEdit(card);await revert.click();await assertView(card);assert.equal(await card.locator('.content-view-text').innerText(),original);
+       await startEdit(card);assert(await revert.isDisabled());await card.getByRole('button',{name:'Cancel edit'}).click();await assertView(card);
+       await toggle.click();await startEdit(card);await card.locator('textarea').fill('Shared edit for '+label);await save.click();
        await chooseConfirmation('Cancel');assert.equal((await page.evaluate(()=>window.qaRecords())).shared[id].text,original.trim());
-       await save.click();await chooseConfirmation('Save & publish');assert.equal((await page.evaluate(()=>window.qaRecords())).shared[id].text,'Shared edit for '+label);
-       await revert.click();await chooseConfirmation('Cancel');assert.equal(await card.locator('textarea').inputValue(),'Shared edit for '+label);
-       await revert.click();await chooseConfirmation('Revert & publish');assert.equal((await page.evaluate(()=>window.qaRecords())).shared[id].text,original.trim());assert(await revert.isDisabled());
+       await save.click();await chooseConfirmation('Save & publish');await assertView(card);assert.equal((await page.evaluate(()=>window.qaRecords())).shared[id].text,'Shared edit for '+label);
+       await startEdit(card);await revert.click();await chooseConfirmation('Cancel');assert.equal(await card.locator('textarea').inputValue(),'Shared edit for '+label);
+       await revert.click();await chooseConfirmation('Revert & publish');await assertView(card);assert.equal((await page.evaluate(()=>window.qaRecords())).shared[id].text,original.trim());
        await toggle.click();await chooseConfirmation('Cancel');assert.equal(await toggle.getAttribute('aria-checked'),'true');
        await toggle.click();await chooseConfirmation('Unpublish');assert(!(id in (await page.evaluate(()=>window.qaRecords())).shared));
        assert.equal(await card.getByRole('button',{name:/Update published/}).count(),0);
@@ -140,12 +148,16 @@ try{
      await testNarrativeCard(overview.locator('.material-card'),'episode-brief:E01','Player Briefing');
 
      const notesModal=page.locator('dialog.material-notes-dialog');
-     async function openNotes(card,label){await card.getByRole('button',{name:'GM notes: '+label,exact:true}).click();const note=notesModal.getByRole('textbox',{name:'GM-only information'});await note.waitFor();await page.waitForFunction(()=>document.querySelector('dialog.material-notes-dialog textarea')?.disabled===false);return note}
+     async function openNotes(card,label){await card.getByRole('button',{name:'GM notes: '+label,exact:true}).click();const notesBox=notesModal.locator('.read-first');await assertView(notesBox);await startEdit(notesBox);const note=notesModal.getByRole('textbox',{name:'GM-only information'});await note.waitFor();return note}
      async function closeNotes(){await notesModal.getByRole('button',{name:'Close',exact:true}).click();await notesModal.waitFor({state:'detached'})}
      const crawlNotes=await openNotes(crawl,'Opening crawl');
      assert.equal(await crawlNotes.inputValue(),'');
-     await crawlNotes.fill('SECRET opening notes');
-     await notesModal.getByRole('button',{name:'Save GM notes'}).click();await closeNotes();
+     await crawlNotes.fill('Discarded private notes');
+     await notesModal.getByRole('button',{name:'Cancel edit'}).click();await chooseConfirmation('Discard');await assertView(notesModal.locator('.read-first'));
+     assert.equal(await notesModal.locator('.content-view-text').innerText(),'No GM notes yet.');
+     await startEdit(notesModal.locator('.read-first'));await crawlNotes.fill('SECRET opening notes');
+     await notesModal.getByRole('button',{name:'Save GM notes'}).click();await assertView(notesModal.locator('.read-first'));
+     assert.equal(await notesModal.locator('.content-view-text').innerText(),'SECRET opening notes');await closeNotes();
      assert.equal((await page.evaluate(()=>window.qaRecords())).private['note:crawl:E01'],'SECRET opening notes');
      const gmNotes=await openNotes(overview.locator('.material-card'),'Player Briefing');
      assert.equal(await gmNotes.inputValue(),'SECRET GM overview');
@@ -167,9 +179,11 @@ try{
      const scene=page.locator('.story-guide .shared-scene');
      const material=scene.locator('.player-publication');
      const text=scene.locator(':scope > .material-card');
+     await assertView(text);await startEdit(text);
      const sceneTitle=text.getByRole('textbox',{name:'Player-visible title'});
      assert.equal(await sceneTitle.evaluate(el=>el.parentElement.textContent.trim()),'');
      assert.equal(await sceneTitle.evaluate(el=>getComputedStyle(el).fontWeight),'700');
+     await text.getByRole('button',{name:'Cancel edit'}).click();await assertView(text);
      assert.deepEqual(await scene.locator(':scope > h3, :scope > .material-card, :scope > .scene-gm-notes, :scope > .scene-player-material').evaluateAll(els=>els.map(e=>e.matches('h3')?'title':e.matches('.material-card')?'read-aloud':e.matches('.scene-gm-notes')?'gm-notes':'player-material')),['title','read-aloud','player-material']);
      assert.equal(await text.locator('h4').count(),0);
      const sceneNote=await openNotes(text,'Scene read-aloud');
@@ -182,9 +196,9 @@ try{
      assert.equal(await material.locator('.scene-material-cards select').count(),0);
      assert.equal(await page.locator('.episode-header .scene-location-card').count(),0);
      const baseCard=material.locator('[data-location-id="l01"]'),roomCard=material.locator('[data-location-id="l02"]');
-     assert.equal(await baseCard.getByRole('textbox',{name:'Title',exact:true}).inputValue(),'Adelphi Base');
-     assert.equal(await roomCard.getByRole('textbox',{name:'Title',exact:true}).inputValue(),'Adelphi briefing room');
-     assert((await roomCard.getByRole('textbox',{name:'Description'}).inputValue()).includes('holographic planning table'));
+     await assertView(baseCard);assert.equal(await baseCard.locator('.content-view-title').innerText(),'Adelphi Base');
+     await assertView(roomCard);assert.equal(await roomCard.locator('.content-view-title').innerText(),'Adelphi briefing room');
+     assert((await roomCard.locator('.content-view-text').innerText()).includes('holographic planning table'));
      const baseSwitch=baseCard.getByRole('switch'),roomSwitch=roomCard.getByRole('switch');
      await baseSwitch.waitFor();
      assert.equal(await baseSwitch.getAttribute('aria-checked'),'true');
@@ -205,13 +219,13 @@ try{
      assert.equal(await material.locator('.scene-character-card').count(),1);
      assert.equal(await material.getByRole('textbox',{name:'Card summary',exact:true}).count(),0);
      assert.equal(await material.locator('.scene-material-fields label').count(),0);
-     assert.equal(await material.getByRole('textbox',{name:'Description',exact:true}).count(),3);
+     assert.equal(await material.getByRole('textbox',{name:'Description',exact:true}).count(),0);
      await roomCard.locator('.scene-card-art').scrollIntoViewIfNeeded();
      await roomCard.locator('.scene-card-art img').evaluate(img=>img.decode());
-     const locationLayout=await roomCard.locator('.scene-card-header').evaluate(header=>{const art=header.querySelector('.scene-card-art').getBoundingClientRect(),title=header.querySelector('.scene-card-title').getBoundingClientRect();return {width:header.getBoundingClientRect().width,imageWidth:art.width,imageBottom:art.bottom,titleTop:title.top}});
+     const locationLayout=await roomCard.locator('.scene-card-header').evaluate(header=>{const art=header.querySelector('.scene-card-art').getBoundingClientRect(),title=header.querySelector('.content-view-title').getBoundingClientRect();return {width:header.getBoundingClientRect().width,imageWidth:art.width,imageBottom:art.bottom,titleTop:title.top}});
      assert(Math.abs(locationLayout.width-locationLayout.imageWidth)<1,'Location art should fill the card width');
      assert(locationLayout.imageBottom<=locationLayout.titleTop,'Location title should be below the image');
-     const characterLayout=await material.locator('.scene-character-card .scene-card-header').evaluate(header=>{const art=header.querySelector('.scene-card-art').getBoundingClientRect(),title=header.querySelector('.scene-card-title').getBoundingClientRect();return {imageRight:art.right,titleLeft:title.left}});
+     const characterLayout=await material.locator('.scene-character-card .scene-card-header').evaluate(header=>{const art=header.querySelector('.scene-card-art').getBoundingClientRect(),title=header.querySelector('.content-view-title').getBoundingClientRect();return {imageRight:art.right,titleLeft:title.left}});
      assert(characterLayout.imageRight<=characterLayout.titleLeft,'Character art remains beside the title');
      for(const card of await material.locator('.journal-card').all()){
        assert.equal(await card.locator('.publication-actions > .gm-notes-action').count(),1);
@@ -220,10 +234,11 @@ try{
 
      assert.equal(await material.getByRole('button',{name:'Details',exact:true}).count(),0);
      assert.equal(await material.locator('.journal-card-open').count(),0);
-     const roomOriginal=await roomCard.getByRole('textbox',{name:'Description'}).inputValue();
+     const roomOriginal=await roomCard.locator('.content-view-text').innerText();
+     await startEdit(roomCard);
      assert(await roomCard.getByRole('button',{name:'Revert to original'}).isDisabled());
      await roomCard.getByRole('textbox',{name:'Description'}).fill('Updated public location description.');
-     await roomCard.getByRole('button',{name:'GM notes: Adelphi briefing room'}).click();
+     await openNotes(roomCard,'Adelphi briefing room');
      let dialog=page.locator('dialog.execution-dialog');
      assert.equal(await dialog.getByRole('textbox',{name:'Description'}).count(),0);
      assert.equal(await dialog.getByRole('textbox',{name:'Title',exact:true}).count(),0);
@@ -238,13 +253,13 @@ try{
      let cardState=await page.evaluate(()=>window.qaRecords());
      assert.equal(cardState.shared['art:E01-S01:l02'].text,'Updated public location description.');
      assert.equal(cardState.private['note:material:location:l02'],'SECRET location detail');
-     await roomCard.getByRole('button',{name:'Revert to original'}).click();await chooseConfirmation('Revert & publish');
+     await assertView(roomCard);await startEdit(roomCard);await roomCard.getByRole('button',{name:'Revert to original'}).click();await chooseConfirmation('Revert & publish');await assertView(roomCard);
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['art:E01-S01:l02'].text,roomOriginal);
-     assert(await roomCard.getByRole('button',{name:'Revert to original'}).isDisabled());
+     await startEdit(roomCard);assert(await roomCard.getByRole('button',{name:'Revert to original'}).isDisabled());await roomCard.getByRole('button',{name:'Cancel edit'}).click();
      const npcCard=material.locator('[data-npc-id="N01"]');
-     await npcCard.getByRole('textbox',{name:'Description'}).fill('Updated public character description.');
+     await assertView(npcCard);await startEdit(npcCard);await npcCard.getByRole('textbox',{name:'Description'}).fill('Updated public character description.');
      await npcCard.getByRole('button',{name:'Save',exact:true}).click();
-     await npcCard.getByRole('button',{name:'GM notes: Agent Example'}).click();
+     await openNotes(npcCard,'Agent Example');
      dialog=page.locator('dialog.execution-dialog');
      assert((await dialog.getByRole('textbox',{name:'GM-only information'}).inputValue()).includes('SECRET NPC background'));
      assert.equal(await dialog.getByRole('textbox',{name:'Description'}).count(),0);
@@ -256,21 +271,21 @@ try{
      cardState=await page.evaluate(()=>window.qaRecords());
      assert.equal(cardState.shared['npc-profile:N01'].text,'Updated public character description.');
      assert.equal(cardState.private['note:material:npc-profile:N01'],'SECRET revised NPC background');
-     await npcCard.getByRole('textbox',{name:'Description'}).fill('A revised public character description.');
+     await startEdit(npcCard);await npcCard.getByRole('textbox',{name:'Description'}).fill('A revised public character description.');
      await npcCard.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Save & publish');
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['npc-profile:N01'].text,'A revised public character description.');
-     await npcCard.getByRole('button',{name:'Revert to original'}).click();await chooseConfirmation('Revert & publish');
+     await assertView(npcCard);await startEdit(npcCard);await npcCard.getByRole('button',{name:'Revert to original'}).click();await chooseConfirmation('Revert & publish');await assertView(npcCard);
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['npc-profile:N01'].text,'A New Republic officer.');
-     assert(await npcCard.getByRole('button',{name:'Revert to original'}).isDisabled());
+     await startEdit(npcCard);assert(await npcCard.getByRole('button',{name:'Revert to original'}).isDisabled());await npcCard.getByRole('button',{name:'Cancel edit'}).click();
      assert(!JSON.stringify(cardState.shared).includes('SECRET'));
-     await text.locator('textarea').fill('Briefing approved for players.');
+     await startEdit(text);await text.locator('textarea').fill('Briefing approved for players.');
      await text.getByRole('button',{name:'Save',exact:true}).click();
      assert(!('E01-S01' in (await page.evaluate(()=>window.qaRecords())).shared));
      const publish=text.getByRole('switch',{name:'Publish Scene read-aloud'});
      await publish.click();
      assert.equal(await publish.getAttribute('aria-checked'),'true');
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['E01-S01'].text,'Briefing approved for players.');
-     await text.locator('textarea').fill('Revised briefing.');
+     await startEdit(text);await text.locator('textarea').fill('Revised briefing.');
      await text.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Cancel');
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['E01-S01'].text,'Briefing approved for players.');
      await text.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Save & publish');
@@ -285,8 +300,8 @@ try{
      const moduleSceneNote=await openNotes(moduleText,'Scene read-aloud');
      assert.equal(await moduleSceneNote.inputValue(),'SECRET edited scene notes');
      assert.equal(await notesModal.locator('.gm-clock-guidance').count(),0);await closeNotes();
-     await moduleText.locator('textarea').waitFor();
-     assert.equal(await moduleText.locator('textarea').inputValue(),'Revised briefing.');
+     await assertView(moduleText);
+     assert.equal(await moduleText.locator('.content-view-text').innerText(),'Revised briefing.');
      const modulePublish=moduleText.getByRole('switch',{name:'Publish Scene read-aloud'});
      assert.equal(await modulePublish.getAttribute('aria-checked'),'true');
      await modulePublish.click();await chooseConfirmation('Unpublish');
