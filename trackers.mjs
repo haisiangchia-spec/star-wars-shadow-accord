@@ -17,8 +17,12 @@ export function validateTracker(config){
  for(const r of config.rules){if(!r.id||ids.has(r.id)||!Number.isInteger(r.at)||r.at<config.min||r.at>config.max||!['up','down'].includes(r.direction)||!r.text.trim())throw Error('Each consequence needs a unique ID, valid threshold and text.');ids.add(r.id)}
  return config;
 }
-export function trackerGroups(specs,group,search=''){
- const q=search.trim().toLowerCase();return specs.filter(x=>(group==='All'||x.group===group)&&(!q||[x.title,x.key,x.context].some(v=>String(v||'').toLowerCase().includes(q))));
+export function trackerGroups(specs,group,search='',publication='All'){
+ const q=search.trim().toLowerCase(),title=x=>x.config?.title??x.title,published=x=>!!(x.config?.published??x.published);
+ return specs.filter(x=>(group==='All'||x.group===group)
+  &&(publication==='All'||(publication==='Published')===published(x))
+  &&(!q||[title(x),x.title,x.key,x.context].some(v=>String(v||'').toLowerCase().includes(q))))
+  .sort((a,b)=>title(a).localeCompare(title(b),undefined,{sensitivity:'base',numeric:true})||a.key.localeCompare(b.key));
 }
 export function isStrategyReveal(body){return ['plot','tracker'].includes(body?.kind)}
 

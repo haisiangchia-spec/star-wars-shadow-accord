@@ -25,3 +25,17 @@ test('scene tracker consequences belong to their Adventure clock only',()=>{
  const rows=[{id:'tracker:scene:E01-C01',body},{id:'tracker:campaign:FC01',body:{kind:'tracker'}},{id:'clock:E01-C01',body:{kind:'clock'}}];
  assert.deepEqual(campaignTrackerReveals(rows),[rows[1]]);assert.equal(sceneTrackerReveals(rows).get('clock:E01-C01'),body);
 });
+
+test('tracker publication and group filters combine with search and sort by edited title',()=>{
+ const specs=[
+  {key:'campaign:z',title:'Zulu',group:'Campaign clocks',config:{title:'Alpha objective',published:true}},
+  {key:'faction:a',title:'Alliance',group:'Factions',config:{title:'Zulu faction',published:false}},
+  {key:'heat:x',title:'Beta heat',group:'System pressure',published:true},
+  {key:'campaign:c',title:'Charlie objective',group:'Campaign clocks'}
+ ];
+ assert.deepEqual(trackerGroups(specs,'All'),[specs[0],specs[2],specs[3],specs[1]]);
+ assert.deepEqual(trackerGroups(specs,'All','','Published'),[specs[0],specs[2]]);
+ assert.deepEqual(trackerGroups(specs,'All','','Unpublished'),[specs[3],specs[1]]);
+ assert.deepEqual(trackerGroups(specs,'Campaign clocks','objective','Published'),[specs[0]]);
+ assert.deepEqual(trackerGroups(specs,'Factions','zulu','Unpublished'),[specs[1]]);
+});
