@@ -406,8 +406,8 @@ try{
      await plotsPanel.getByRole('combobox',{name:'Scene',exact:true}).selectOption('All');
      assert(!JSON.stringify(state.shared).includes('SECRET'));
      await page.screenshot({path:'qa-results/'+prefix+'-execution.png',fullPage:true});
-     await page.getByRole('button',{name:'Journal',exact:true}).click();
-     const journal=page.locator('.app-panel').filter({has:page.getByRole('heading',{name:'Journal library',exact:true})}).locator('.journal-material-list');
+     await page.getByRole('button',{name:'Compendium',exact:true}).click();
+     const journal=page.locator('.app-panel').filter({has:page.getByRole('heading',{name:'Compendium',exact:true})}).locator('.journal-material-list');
      const journalEquipment=journal.locator('[data-journal-id="art:sh05"] .scene-equipment-card');
      const journalLocation=journal.locator('[data-journal-id="art:l02"] .scene-location-card');
      const journalCharacter=journal.locator('[data-journal-id="npc:N01"] .scene-character-card');
@@ -438,7 +438,7 @@ try{
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared[plotKey].text,'Revised port chatter.');
      assert.equal((await page.evaluate(()=>window.qaJournal())).filter(x=>x.id==='plot:'+plotRef).length,1);
 
-     await page.getByRole('button',{name:'Journal',exact:true}).click();
+     await page.getByRole('button',{name:'Compendium',exact:true}).click();
      const npcDescriptions=await journal.locator('.scene-character-card .content-view-text').allTextContents();
      assert(npcDescriptions.length>=3&&npcDescriptions.every(t=>t.trim().length>20&&!t.includes('SECRET')),'All character cards have player-safe descriptions');
      assert((await journal.locator('[data-journal-id="npc:N02"] .content-view-text').innerText()).includes('military officer'));
@@ -451,7 +451,7 @@ try{
      }await assertThumbnail(journalEquipment);await assertThumbnail(journalCharacter);
      assert.equal(await journalEquipment.getByRole('switch').getAttribute('aria-checked'),'true');
      assert(await journalEquipment.getByRole('switch').isDisabled());
-     const journalPanel=journal.locator('..'),categoryFilter=journalPanel.getByRole('combobox',{name:'Category',exact:true}),releaseFilter=journalPanel.getByRole('combobox',{name:'Release status',exact:true}),journalSearch=journalPanel.getByRole('searchbox',{name:'Search journal'}),clearFilters=journalPanel.getByRole('button',{name:'Clear journal filters'});
+     const journalPanel=journal.locator('..'),categoryFilter=journalPanel.getByRole('combobox',{name:'Category',exact:true}),releaseFilter=journalPanel.getByRole('combobox',{name:'Release status',exact:true}),journalSearch=journalPanel.getByRole('searchbox',{name:'Search compendium'}),clearFilters=journalPanel.getByRole('button',{name:'Clear compendium filters'});
      const journalTitles=()=>journal.locator('[data-journal-id] .content-view-title').allTextContents();
      const alphabetical=async()=>{const names=await journalTitles();assert.deepEqual(names,[...names].sort(new Intl.Collator('en',{sensitivity:'base',numeric:true}).compare),'Journal is globally A–Z')};
      await alphabetical();
