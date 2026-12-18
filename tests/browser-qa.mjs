@@ -53,6 +53,7 @@ window.qaRecords=()=>({private:Object.fromEntries(records),shared:Object.fromEnt
 window.qaRelationshipPreview=slot=>{const rows=[...shared].map(([id,body])=>({id,body})),rel=[...records.values()].filter(x=>x?.sheet===slot&&x?.npc&&Number.isInteger(x.trust));const box=E('div');renderPlayerAdventure(box,rows,rel);return {adventure:box.textContent,journal:journalPlayerEntries(rows,[],[],rel).find(x=>x.id==='npc:N01')?.relationship}};
 window.qaPlayerAdventure=()=>{const box=E('div');renderPlayerAdventure(box,[...shared].map(([id,body])=>({id,body})));return [...box.querySelectorAll('.journal-card')].map(c=>({className:c.className,title:c.querySelector('.content-view-title')?.textContent}))};
 window.qaPersonalTrackers=async()=>{pack.personalClocks=[{id:'PCLOCK-QA',title:'Personal objective',sheet:'PC01',size:6,initial:2,playerDescription:'Private quest description'}];await strategyTrackerRefresh();const a=E('div'),b=E('div'),rows=[{id:'tracker:personal:A',body:{kind:'tracker',title:'Veteran objective',sheet:'PC01',min:0,max:6,value:2,active:true}},{id:'tracker:personal:B',body:{kind:'tracker',title:'Other objective',sheet:'PC02',min:0,max:6,value:1,active:true}}];renderPlayerTrackers(a,rows,qaSheets.filter(x=>x.id==='PC01'));renderPlayerTrackers(b,rows,qaSheets.filter(x=>x.id==='PC02'));return {a:a.textContent,b:b.textContent}};
+window.qaPrivateLeverage=async()=>{pack.factions.push({id:'FC09',title:'Jessa leverage expires',size:8,completion:'Insurance neutralized',gm:'SECRET private advice'});records.get('strategy-state').clocks.FC09={ticks:4,size:8,active:true};records.set('tracker-config:campaign:FC09',{title:'Jessa leverage expires',description:'Private leverage risk',min:0,max:8,published:false,rules:[{id:'midpoint',at:4,direction:'up',text:'Private midpoint',share:true},{id:'completion',at:8,direction:'up',text:'SECRET pending completion',share:true}]});await strategyTrackerRefresh();const survivor=E('div'),other=E('div'),rows=[{id:'tracker:personal:FC09',body:{kind:'tracker',title:'Jessa leverage expires',sheet:'PC03',min:0,max:8,value:4,active:true,consequences:[{id:'midpoint',text:'Private midpoint',count:1}]}},{id:'tracker:campaign:FC09',body:{kind:'tracker',title:'LEGACY public leak',min:0,max:8,value:4,active:true}}];renderPlayerTrackers(survivor,rows,[{id:'PC03',body:{name:'Survivor QA'}}]);renderPlayerTrackers(other,rows,qaSheets.filter(x=>x.id==='PC01'));return {survivor:survivor.textContent,other:other.textContent}};
 window.qaPersonalReady=async()=>{records.set('tracker-config:personal:PCLOCK-QA',{title:'Personal objective',description:'Private quest description',min:0,max:6,published:false,rules:[{id:'completion',at:6,direction:'up',text:'Personal development resolved',share:true}]});await strategyTrackerRefresh()};
 window.qaPlayerTracks=()=>{const adventure=E('div'),campaign=E('div'),factions=E('div'),rows=[...shared].map(([id,body])=>({id,body}));renderPlayerAdventure(adventure,rows);rows.push({id:'tracker:faction:QA',body:{kind:'tracker',title:'QA faction standing',min:-3,max:3,value:1,active:true}});renderPlayerTrackers(campaign,rows,[],factions);return {adventure:adventure.textContent,campaign:campaign.textContent,factions:factions.textContent}};
 window.qaJournal=()=>journalPlayerEntries([...shared].map(([id,body])=>({id,body})),[],[]);
@@ -647,6 +648,16 @@ try{
      await personalCard.getByRole('button',{name:'Edit Personal objective',exact:true}).click();
      await page.locator('dialog.execution-dialog').getByText('Consequences',{exact:true}).waitFor();
      await page.locator('dialog.execution-dialog').getByRole('button',{name:'Close',exact:true}).click();
+     const leverage=await page.evaluate(()=>window.qaPrivateLeverage());
+     assert(leverage.survivor.includes('Jessa leverage expires')&&leverage.survivor.includes('Private midpoint'));
+     assert(!leverage.survivor.includes('SECRET pending completion')&&!leverage.survivor.includes('LEGACY public leak'));
+     assert(!leverage.other.includes('Jessa leverage expires')&&!leverage.other.includes('Private midpoint')&&!leverage.other.includes('LEGACY public leak'));
+     const expiry=personalPanel.locator('[data-tracker-id="campaign:FC09"]');
+     await expiry.getByText('Personal quest · Survivor',{exact:true}).waitFor();
+     await expiry.getByRole('button',{name:'GM notes: Jessa leverage expires'}).click();
+     await page.locator('dialog.execution-dialog').getByText('SECRET private advice',{exact:false}).waitFor();
+     await page.locator('dialog.execution-dialog').getByRole('button',{name:'Close',exact:true}).click();
+     await personalPanel.getByRole('combobox',{name:'Group',exact:true}).selectOption('Campaign clocks');assert.equal(await expiry.count(),0);
      assert.deepEqual(errors,[]);
      console.log('GM publication QA passed: private draft, release, withdrawal, cross-guide state and clock isolation');
    }
