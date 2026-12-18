@@ -4,6 +4,13 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 const source = await readFile('cloud.html','utf8');
 const hash = s => createHash('sha256').update(s).digest('hex');
+// Every app module import must use the current Git blob hash, including when an old
+// mobile browser has cached the unversioned module from an earlier deployment.
+for(const m of source.matchAll(/from '\.\/([^'?]+\.mjs)(?:\?v=([^']+))?';/g)){
+ const bytes=await readFile(m[1]);
+ const version=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex').slice(0,12);
+ assert.equal(m[2],version,'Refresh the import version for '+m[1]+' using node tests/version-cloud-modules.mjs');
+}
 const live = process.env.QA_LIVE_URL;
 let html = source;
 await mkdir('qa-results',{recursive:true});
@@ -80,7 +87,35 @@ await choose();
 html=html.replace(startup,()=>fixture);
 const browser=await chromium.launch({headless:true});
 const results=[];
+async function startupCheck(mode){
+ const page=await browser.newPage({viewport:{width:390,height:844}}),base=live||'https://qa.invalid/cloud.html';
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ let trackerVersion='';
+ await page.route('**/*',async route=>{
+  const u=new URL(route.request().url());
+  if(u.href===base)return route.fulfill({contentType:'text/html',body:source});
+  if(u.hostname==='cdn.jsdelivr.net'&&u.pathname.includes('supabase-js')){
+   const stub='export function createClient(){return {auth:{getSession:async()=>({data:{session:'+ (mode==='session'?'{}':'null') +'}}),getUser:async()=>({data:{user:{id:"qa-user"}}})},from(t){return {select(){return this},eq(){return Promise.resolve({data:[{campaign_id:"qa-campaign",role:"gm"}]})},in(){return Promise.resolve({data:[{id:"qa-campaign",title:"The Last Directive"}]})}}}}}';
+   return route.fulfill({contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},body:stub});
+  }
+  if(/\.mjs$/.test(u.pathname)){
+   const name=u.pathname.split('/').pop();
+   if(name==='trackers.mjs'){trackerVersion=u.searchParams.get('v')||'';if(mode==='failure'||!trackerVersion)return route.fulfill({contentType:'text/javascript',body:'export const oldModule=true;'})}
+   return route.fulfill({contentType:'text/javascript',body:await readFile(name,'utf8')});
+  }
+  return route.abort();
+ });
+ await page.goto(base);
+ if(mode==='failure')await page.getByRole('button',{name:'Retry',exact:true}).waitFor({state:'visible'});
+ else if(mode==='session')await page.locator('.campaign-choice').waitFor({state:'visible'});
+ else await page.getByRole('button',{name:'Sign in',exact:true}).waitFor({state:'visible'});
+ assert(trackerVersion,'Browser must request a versioned tracker module');
+ if(mode!=='failure')assert.deepEqual(errors,[]);
+ await page.close();
+}
 try{
+ await startupCheck('login');await startupCheck('session');await startupCheck('failure');
+ console.log('Startup QA passed: sign-in, remembered session campaign selector, module failure recovery');
  for(const width of [320,375,390,768,1280]){
    const page=await browser.newPage({viewport:{width,height:900}});
    const base=live||'https://qa.invalid/cloud.html';
