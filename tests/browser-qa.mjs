@@ -37,6 +37,7 @@ removeReveal=async id=>shared.delete(id);
 window.qaBusy=()=>busy;
 window.qaOpenModule=()=>openEpisodeModule(pack.episodes[0]);
 window.qaRecords=()=>({private:Object.fromEntries(records),shared:Object.fromEntries(shared)});
+window.qaPlayerAdventure=()=>{const box=E('div');renderPlayerAdventure(box,[...shared].map(([id,body])=>({id,body})));return [...box.querySelectorAll('.journal-card')].map(c=>({className:c.className,title:c.querySelector('.content-view-title')?.textContent}))};
 window.qaJournal=()=>journalPlayerEntries([...shared].map(([id,body])=>({id,body})),[],[]);
 shared.set('art:episode:E01',{kind:'illustration',title:'Adelphi',illustrationId:'l01',episode:'E01',order:0,text:''});
 db={from(t){if(['reveals','gm_records','investigation_knowledge'].includes(t)){const map=t==='reveals'?shared:t==='gm_records'?records:new Map();let prefix='';return {select(){return this},eq(){return this},like(k,v){prefix=v.replace('%','');return this},then(resolve){return Promise.resolve({data:[...map].filter(([id])=>id.startsWith(prefix)).map(([id,body])=>({id,body,recipient:null}))}).then(resolve)}}}return {select(){return this},eq(){return Promise.resolve({data:[{campaign_id:'fixture-campaign',role:'gm'}]})},in(){return Promise.resolve({data:[{id:'fixture-campaign',title:'The Last Directive'}]})}}}};
@@ -217,6 +218,7 @@ try{
      assert(!(await page.evaluate(()=>window.qaJournal())).some(x=>x.id==='art:l02'));
      await roomSwitch.click();
      assert.equal(await material.locator('.scene-character-card').count(),1);
+     assert.deepEqual(await material.locator('.scene-material-cards > .journal-card').evaluateAll(cards=>cards.map(c=>[...c.classList].find(n=>/^scene-.*-card$/.test(n)))),['scene-location-card','scene-location-card','scene-character-card','scene-equipment-card']);
      const equipmentCard=material.locator('.scene-equipment-card');await assertView(equipmentCard);
      assert.equal(await equipmentCard.locator('.content-view-title').innerText(),'Imperial fighter');
      await equipmentCard.locator('img').evaluate(img=>img.decode());
@@ -277,6 +279,8 @@ try{
      await npcCard.getByRole('switch').click();
      cardState=await page.evaluate(()=>window.qaRecords());
      assert.equal(cardState.shared['npc-profile:N01'].text,'Updated public character description.');
+     const playerMaterials=await page.evaluate(()=>window.qaPlayerAdventure());
+     const charIndex=playerMaterials.findIndex(c=>c.title==='Agent Example'),equipmentIndex=playerMaterials.findIndex(c=>c.title==='Imperial fighter');assert(charIndex>=0&&equipmentIndex>charIndex,'Published equipment follows characters in player Adventure');
      assert.equal(cardState.private['note:material:npc-profile:N01'],'SECRET revised NPC background');
      await startEdit(npcCard);await npcCard.getByRole('textbox',{name:'Description'}).fill('A revised public character description.');
      await npcCard.getByRole('button',{name:'Save',exact:true}).click();await chooseConfirmation('Save & publish');

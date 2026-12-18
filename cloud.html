@@ -321,8 +321,8 @@ function sceneMaterialCard(parent,ep,sc,opts){
  const message=E('small');message.className='card-save-status';message.setAttribute('role','status');card.append(message);
  publicationEditor(ep,sc,{title,txt,controls,message,original:opts.original,label:opts.title,switchLabel:opts.label,draftKey:opts.draftKey,getPublished:opts.isPublished,getPublic:opts.getPublic,normalize:opts.normalize,body:opts.public,publish:opts.publish,update:opts.update,withdraw:opts.withdraw,withdrawMessage:opts.withdrawMessage,afterSave:gm,sceneOnly:opts.sceneOnly,snapshot:opts.snapshot});return card
 }
-function publicationImage(parent,ep,sc){
- for(const id of [...sceneLocationIds(sc),...sceneEquipmentIds(sc)]){
+function publicationImage(parent,ep,sc,equipment=false){
+ for(const id of equipment?sceneEquipmentIds(sc):sceneLocationIds(sc)){
   const details=illustrationDetails(id),keys=locationRevealKeys(ep,sc,id);
   const matching=async()=>{const values=await Promise.all(keys.map(key=>get('reveals',key)));return keys.map((key,i)=>({key,body:values[i]})).filter(x=>x.body?.illustrationId===id)};
   const published=async()=>(await matching())[0]?.body;
@@ -340,7 +340,7 @@ function sceneCharacterRelease(parent,ep,sc){
 }
 function playerMaterial(ep,sc){
  const p=E('div');p.className='player-publication scene-player-material';p.append(E('h4','Player Material'));
- const list=E('div');list.className='scene-material-cards';p.append(list);publicationImage(list,ep,sc);sceneCharacterRelease(list,ep,sc);return list.childElementCount?p:document.createDocumentFragment()
+ const list=E('div');list.className='scene-material-cards';p.append(list);publicationImage(list,ep,sc);sceneCharacterRelease(list,ep,sc);publicationImage(list,ep,sc,true);return list.childElementCount?p:document.createDocumentFragment()
 }
 function journalCategory(body){if(body.kind==='npc-profile'||body.kind==='npc'||body.portraitId)return 'Characters';if(body.illustrationId)return illustrationCategory(body.illustrationId);return 'Plots & Rumours'}
 function journalCard(x,isGM=false){
@@ -431,6 +431,7 @@ const msg=S('Private player message');const recipient=I(msg,'Recipient auth user
 
 function renderPlayerAdventure(s,reveals){
  const info=x=>{const match=x.id.match(/(?:^|:)(E\d+)(?:-S(\d+))?/);return {episode:x.body.episode||match?.[1]||'Shared information',order:x.body.order??(match?.[2]?Number(match[2]):0)}};
+ const materialRank=({body,id})=>body.kind==='crawl'?0:body.kind==='scene'||body.kind==='episode'||/^E\d+-S\d+$/.test(id)?1:body.illustrationId?(illustrationCategory(body.illustrationId)==='Equipment'?4:2):['npc','npc-link'].includes(body.kind)?3:5;
  const ordered=reveals.filter(x=>x.body.kind!=='npc-profile').sort((a,b)=>info(a).episode.localeCompare(info(b).episode)||info(a).order-info(b).order);
  const latest=[...ordered].filter(x=>x.body.updatedAt).sort((a,b)=>b.body.updatedAt.localeCompare(a.body.updatedAt))[0]||ordered.at(-1);
  const last=latest?info(latest):null,previousLatest=uiRead('player-latest'),signature=latest?latest.id+':'+(latest.body.updatedAt||'legacy'):'';
@@ -438,7 +439,7 @@ function renderPlayerAdventure(s,reveals){
  if(latest){s.append(E('p','Latest shared update: '+latest.body.title+(latest.body.updatedAt?' · '+new Date(latest.body.updatedAt).toLocaleString():'')));if(previousLatest!==signature){uiWrite('player-latest',signature);uiWrite('player-open',last.episode+':'+last.order)}}
  const active=uiRead('player-open');
  for(const [key,g] of groups){const content=E('div'),narrative=g.items.find(x=>x.body.kind==='scene'||/^E\d+-S\d+$/.test(x.id));const heading=g.order?g.episode+' · Scene '+g.order+(narrative?' — '+narrative.body.title:''):g.episode+' · Overview / shared information';
- for(const x of g.items.filter(x=>x.body.kind!=='task'&&!x.id.startsWith('clock:')).sort((a,b)=>({crawl:0,illustration:1,episode:2,scene:2,npc:3,'npc-link':3}[a.body.kind]??3)-({crawl:0,illustration:1,episode:2,scene:2}[b.body.kind]??3))){if(x.body.kind==='crawl'){const crawl=E('div');crawl.className='player-crawl';crawl.append(E('small',g.episode),E('h3',x.body.title),E('p',x.body.text));content.append(crawl)}else if(x.id.startsWith('episode-brief:')){const brief=E('div');brief.append(E('h4','Player Briefing'));revealedCard(brief,x.body);content.append(brief)}else if(x.body.kind==='npc-link'||x.body.kind==='npc'){const id=x.body.npcId||x.body.portraitId;const profile=reveals.find(y=>y.body.kind==='npc-profile'&&y.body.npcId===id)?.body;content.append(journalCard({...x.body,...profile,portraitId:profile?.portraitId||id,released:true}))}else if(x.body.kind==='illustration'||(!['scene','episode'].includes(x.body.kind)&&!/^E\\d+-S\\d+$/.test(x.id)))content.append(journalCard({...withIllustrationDetails(x.body),released:true}));else revealedCard(content,x.body)}
+ for(const x of g.items.filter(x=>x.body.kind!=='task'&&!x.id.startsWith('clock:')).sort((a,b)=>materialRank(a)-materialRank(b))){if(x.body.kind==='crawl'){const crawl=E('div');crawl.className='player-crawl';crawl.append(E('small',g.episode),E('h3',x.body.title),E('p',x.body.text));content.append(crawl)}else if(x.id.startsWith('episode-brief:')){const brief=E('div');brief.append(E('h4','Player Briefing'));revealedCard(brief,x.body);content.append(brief)}else if(x.body.kind==='npc-link'||x.body.kind==='npc'){const id=x.body.npcId||x.body.portraitId;const profile=reveals.find(y=>y.body.kind==='npc-profile'&&y.body.npcId===id)?.body;content.append(journalCard({...x.body,...profile,portraitId:profile?.portraitId||id,released:true}))}else if(x.body.kind==='illustration'||(!['scene','episode'].includes(x.body.kind)&&!/^E\\d+-S\\d+$/.test(x.id)))content.append(journalCard({...withIllustrationDetails(x.body),released:true}));else revealedCard(content,x.body)}
  const tasks=g.items.filter(x=>x.body.kind==='task');if(tasks.length){content.append(E('h4','Player tasks'));for(const x of tasks){const card=E('section');card.className='player-task';card.append(E('strong',x.body.title),E('small',x.body.status),E('p',x.body.text));content.append(card)}}
  const clocks=g.items.filter(x=>x.id.startsWith('clock:'));if(clocks.length){content.append(E('h4',g.order?'Scene clocks':'Episode / shared clocks'));for(const x of clocks){const m=/^(\d+)\/(\d+)$/.exec(x.body.text);if(m){content.append(progressClock(x.body.title,Number(m[1]),Number(m[2])));if(x.body.description)content.append(E('p',x.body.description));if(x.body.progressNotes)content.append(E('p',x.body.progressNotes))}else revealedCard(content,x.body)}}
  const d=collapsible(s,heading,[content],active===key);d.addEventListener('toggle',()=>{if(d.open)uiWrite('player-open',key);else if(uiRead('player-open')===key)uiWrite('player-open',null)});
