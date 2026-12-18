@@ -364,7 +364,7 @@ function resolutionConsequences(parent,ep,onlyScene=null){
   const rows=check(records),by=new Map(rows.map(x=>[x.id,x.body])),shared=check(reveals);const rules=[...resolutionRules(ep,onlyScene),...rows.filter(x=>x.id.startsWith('resolution-rule:'+ep.id+':')&&(!onlyScene||x.body.scene===onlyScene.id)).map(x=>x.body)];
   list.replaceChildren();loaded=true;
   for(const [kind,heading] of [['campaign','Campaign clocks'],['scene','Episode and scene clocks'],['plot','Plots & Rumours'],['relationship','Character relationships']]){
-   const group=rules.filter(r=>r.kind===kind);if(!group.length)continue;list.append(E('h5',heading));
+   const group=rules.filter(r=>r.kind===kind),notes=onlyScene?clockResolutionNotes(ep,onlyScene,kind):document.createDocumentFragment();if(!group.length&&!notes.childElementCount)continue;list.append(E('h5',heading),notes);
    for(const r of group){
     const applied=by.has('resolution-action:'+ep.id+':'+r.id),cfg=by.get('tracker-config:'+(kind==='campaign'?'campaign:':'scene:')+r.target),title=cfg?.title||resolutionTitle(ep,r);
     let value='',published=false,draft=null;
@@ -483,9 +483,36 @@ function clockDefault(c){return c.playerDescription||clockDescriptions[c.id]||'T
 const sceneClockStrategies={'E01-S02':{'E01-C01':'Open contact or a credible explanation may avoid escalation; covert observation may avoid detection. A detected intrusion can advance the alert. Negotiated stand-down can reduce it if supported by the fiction.'},'E01-S03':{'E01-C01':'Authorized access, distraction or stealth can avoid further alert; a detected connection advances the alert by 2 under the prepared consequence. A credible explanation or withdrawal may contain escalation.'},'E01-S06':{'E01-C05':'Agreeing to share records or negotiating a delay may buy time; a credible agreement can remove the need to race the rival crew. Delays, a competing offer or a completed salvage load can advance departure when Nera has a reason to leave.'}};
 const localClockStrategies={'E01-C02':'Use authorized access, a protected download, or technical assistance. Apply the prepared +2 for standard download progress only when earned; printed records or testimony may bypass the clock.','E01-C03':'Avoid detection or interrupt the purge if the fiction permits. Activate only when an external operator detects access; do not start it merely because the crew enters the tower. Local copies remain a fallback.','E01-C04':'Repair essential services, negotiate credible protection or arrange consensual relocation. Advance only for substantive progress; an agreed solution may resolve the objective without filling a clock.'};
 const sceneCampaignClockNotes={'E01-S01':[['FC02','Do not advance on contract acceptance alone. Track only attributable exposure to hostile intelligence.']], 'E01-S03':[['FC05','Authenticated orders can earn evidence progress at resolution; copying unverified records does not.'],['FC02','Detected access may create attributable exposure if an adversary can connect it to the crew. Record the actual evidence.']], 'E01-S04':[['FC05','An independently authenticated supporting manifest can earn evidence progress at resolution. Avoid duplicate credit.']], 'E01-S05':[['FC06','Civilian endangerment may increase instability; record actual safety, protection and displacement outcomes.']], 'E01-S06':[['FC05','Corroborating documentation can support the evidence assessment; do not count the same evidence twice.'],['FC02','Record any attributable disruption or exposure for resolution.']]};
-function clockStrategyNotes(parent,ep,sc){const box=E('div');box.className='gm-clock-guidance';box.append(E('h4','Clocks'));const local=executionClocks(ep,sc),linked=sceneLinkedClocks(ep,sc);function scope(label,clocks,isEpisode){box.append(E('h4',label));if(!clocks.length){box.append(E('p','None'));return}for(const c of clocks){box.append(E('strong',c.title),E('p','Activation: conditional — '+c.trigger+'. If already active, continue the same clock.'),E('p','Strategies: '+(sc.clockStrategies?.[c.id]||sceneClockStrategies[sc.id]?.[c.id]||localClockStrategies[c.id]||'Apply the approaches described in the scene above. Advance only for actual progress or escalation; reduce, halt or bypass only if the fiction supports it.')),E('small','Completion: '+c.completion));for(const rule of (sc.consequences||[]).filter(x=>x.clock===c.id))box.append(E('p','Prepared consequence: '+rule.label));if(isEpisode)executionButton(box,'Edit '+c.title,()=>editSceneClock(ep,sc,c,'episode'))}}
-scope('Scene clocks',local,false);scope('Episode clocks',linked,true);if(sc===ep.scenes[0])box.append(E('small','On mission acceptance, activate and release only relevant objective clocks whose triggers are met. Opposition clocks remain dormant until their triggers occur.'));
-box.append(E('h4','Campaign clocks'));const notes=new Map(sceneCampaignClockNotes[sc.id]||[]);for(const item of sc.campaignClockStrategies||[])if(item.id)notes.set(item.id,item.text);const narrative=[sc.gm,sceneEdition(ep,sc)?.[0]].filter(Boolean).join(' ');for(const id of narrative.match(/\bFC\d{2}\b/g)||[])if(!notes.has(id))notes.set(id,'Review the applicable conditional change described in the scene guidance above. Do not advance or activate automatically.');if(sc===ep.scenes.at(-1)){const spec=pack.episodeResolution?.find(x=>x.id===ep.id);for(const rule of spec?.checks||[])if(/^FC\d+$/.test(rule.target)){const text=(notes.get(rule.target)||'')+' Resolution check: '+rule.label+' ('+(rule.delta>0?'+':'')+rule.delta+').';notes.set(rule.target,text.trim())}}if(!notes.size)box.append(E('p','None prepared.'));for(const [id,text] of notes){const spec=pack.factions?.find(x=>x.id===id);box.append(E('strong',id+' · '+(spec?.title||'Campaign clock')),E('p',text));if(spec?.trigger)box.append(E('small','Activation / trigger: '+spec.trigger));else box.append(E('small','Check existing campaign state; activate only if the established trigger is met.'));if(sc===ep.scenes.at(-1))box.append(E('small','Apply prepared resolution checks once through episode finalization; do not also apply the same change manually.'));else executionButton(box,'Review campaign clock',()=>executionJump('Private strategic campaign state',id))}parent.append(box)}
+function clockResolutionNotes(ep,sc,kind){
+ const box=document.createDocumentFragment();
+ if(kind==='scene'){
+  const local=executionClocks(ep,sc),linked=sceneLinkedClocks(ep,sc);
+  if(sc===ep.scenes[0])box.append(E('p','On mission acceptance, activate and release only relevant objective clocks whose triggers are met. Opposition clocks remain dormant until their triggers occur.'));
+  for(const [clocks,isEpisode] of [[local,false],[linked,true]])for(const c of clocks){
+   const note=E('div');note.className='resolution-clock-note';
+   const ref=E('button',c.title);ref.type='button';ref.className='resolution-reference';ref.onclick=()=>resolutionLink(ep,{kind:'scene',scene:sc.id,target:c.id}).catch(e=>status.textContent=e.message);
+   note.append(ref,E('span',isEpisode?' (Episode clock)':' (Scene clock)'),E('p','Activation: conditional — '+c.trigger+'. If already active, continue the same clock.'),E('p',sc.clockStrategies?.[c.id]||sceneClockStrategies[sc.id]?.[c.id]||localClockStrategies[c.id]||'Apply the approaches described in the scene. Advance only for actual progress or escalation; reduce, halt or bypass only if the fiction supports it.'),E('p','Completion: '+c.completion));
+   for(const rule of (sc.consequences||[]).filter(x=>x.clock===c.id&&!Number.isInteger(x.delta)))note.append(E('p','Prepared consequence: '+rule.label));
+   box.append(note)
+  }
+ }
+ if(kind==='campaign'){
+  const notes=new Map(sceneCampaignClockNotes[sc.id]||[]);
+  for(const item of sc.campaignClockStrategies||[])if(item.id)notes.set(item.id,item.text);
+  const narrative=[sc.gm,sceneEdition(ep,sc)?.[0]].filter(Boolean).join(' ');
+  for(const id of narrative.match(/\bFC\d{2}\b/g)||[])if(!notes.has(id))notes.set(id,'Review the applicable conditional change described in the scene. Do not advance or activate automatically.');
+  const closing=sc===ep.scenes.at(-1);
+  if(closing){const spec=pack.episodeResolution?.find(x=>x.id===ep.id);for(const rule of spec?.checks||[])if(/^FC\d+$/.test(rule.target)){const text=(notes.get(rule.target)||'')+' Resolution check: '+rule.label+' ('+signedResolution(rule.delta)+').';notes.set(rule.target,text.trim())}}
+  for(const [id,text] of notes){
+   const spec=pack.factions?.find(x=>x.id===id),note=E('div');note.className='resolution-clock-note';
+   const ref=E('button',spec?.title||id);ref.type='button';ref.className='resolution-reference';ref.onclick=()=>resolutionLink(ep,{kind:'campaign',target:id}).catch(e=>status.textContent=e.message);
+   note.append(ref,E('p',text),E('p',spec?.trigger?'Activation / trigger: '+spec.trigger:'Check existing campaign state; activate only if the established trigger is met.'));
+   if(closing)note.append(E('p','Apply prepared resolution checks once through episode finalization; do not also apply the same change manually.'));
+   box.append(note)
+  }
+ }
+ return box
+}
 function sceneClockSpec(ep,sc,c,scope,current=null){
  const linkTargets=(scope==='episode'?(pack.factions||[]).map(x=>({key:'campaign:'+x.id,title:x.title})):episodeClocks(ep).map(x=>({key:'scene:'+x.id,title:x.title}))).sort((a,b)=>a.title.localeCompare(b.title));
  return {linkTargets,key:'scene:'+c.id,title:c.title,min:0,max:c.size,description:clockDefault(c),completion:c.playerCompletion||c.completion,playerCompletion:c.playerCompletion,gmNotes:[clockTriggerLabel(ep,c),'On completion: '+c.completion,sc?.clockStrategies?.[c.id]||sceneClockStrategies[sc?.id]?.[c.id]||localClockStrategies[c.id],current?.privateNotes].filter(Boolean).join('\n\n'),scope}
@@ -741,7 +768,7 @@ function plotMaterialOptions(item,ep=null,sc=null){
 function scenePlotRelease(parent,ep,sc){for(const item of scenePlotItems(pack,sc,sceneEdition(ep,sc)?.[0]||''))sceneMaterialCard(parent,ep,sc,plotMaterialOptions(item,ep,sc))}
 function playerMaterial(ep,sc){
  const p=E('div');p.className='player-publication scene-player-material';p.append(E('h4','Player Material'));
- const list=E('div');list.className='scene-material-cards';p.append(list);publicationImage(list,ep,sc);sceneCharacterRelease(list,ep,sc);publicationImage(list,ep,sc,true);const related=scenePlotItems(pack,sc,sceneEdition(ep,sc)?.[0]||'');if(related.length){const jump=B('Plots & Rumours',async()=>{for(const d of document.querySelectorAll('dialog.module-dialog[open]'))d.close();await selectNav('strategy');const panel=[...app.querySelectorAll(':scope > .app-panel')].find(el=>el.querySelector('h2')?.textContent==='Plots & Rumours');panel?.filterPlotScene?.(sc.id);panel?.scrollIntoView({block:'start'})});p.append(jump)}return list.childElementCount||related.length?p:document.createDocumentFragment()
+ const list=E('div');list.className='scene-material-cards';p.append(list);publicationImage(list,ep,sc);sceneCharacterRelease(list,ep,sc);publicationImage(list,ep,sc,true);return list.childElementCount?p:document.createDocumentFragment()
 }
 function journalCategory(body){if(body.kind==='npc-profile'||body.kind==='npc'||body.portraitId)return 'Characters';if(body.illustrationId)return illustrationCategory(body.illustrationId);return 'Plots & Rumours'}
 function journalCard(x,isGM=false){
@@ -847,8 +874,8 @@ function sceneChapter(ep,sc){
  const chapter=E('section');chapter.className='module-chapter shared-scene';chapter.dataset.sceneId=sc.id;
  chapter.append(E('h3','§'+(ep.scenes.indexOf(sc)+1)+' · '+sc.title),publicationText(ep,sc,'text'));
  chapter.append(playerMaterial(ep,sc));
- const localClocks=executionClocks(ep,sc);const hasGuidance=localClocks.length||sceneLinkedClocks(ep,sc).length||(sceneCampaignClockNotes[sc.id]||[]).length||(sc.campaignClockStrategies||[]).length||/\bFC\d{2}\b/.test([sc.gm,sceneEdition(ep,sc)?.[0]].filter(Boolean).join(' '))||(sc===ep.scenes.at(-1)&&pack.episodeResolution?.find(x=>x.id===ep.id)?.checks?.some(x=>/^FC\d+$/.test(x.target)));
- if(localClocks.length||hasGuidance){const clocks=E('div');clocks.className='publication-clocks';clocks.append(E('h4','SCENE CLOCKS'));for(const c of localClocks)clockInline(clocks,ep,sc,c);if(hasGuidance){const guidance=E('div');clockStrategyNotes(guidance,ep,sc);collapsible(clocks,'Clock guidance',[guidance])}chapter.append(clocks)}
+ const localClocks=executionClocks(ep,sc);
+ if(localClocks.length){const clocks=E('div');clocks.className='publication-clocks';clocks.append(E('h4','SCENE CLOCKS'));for(const c of localClocks)clockInline(clocks,ep,sc,c);chapter.append(clocks)}
  const resolution=E('div');resolutionConsequences(resolution,ep,sc);ventureResolutionControls(resolution,ep,sc);rememberedAccordion(chapter,'Scene resolution',[resolution],sc.id+':resolution');
  return chapter
 }
