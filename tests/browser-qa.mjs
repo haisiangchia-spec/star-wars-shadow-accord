@@ -35,6 +35,7 @@ get=async(t,id)=>(t==='reveals'?shared:records).get(id);
 put=async(t,id,body)=>(t==='reveals'?shared:records).set(id,structuredClone(body));
 removeReveal=async id=>shared.delete(id);
 window.qaBusy=()=>busy;
+window.qaOpenModule=()=>openEpisodeModule(pack.episodes[0]);
 window.qaRecords=()=>({private:Object.fromEntries(records),shared:Object.fromEntries(shared)});
 window.qaJournal=()=>journalPlayerEntries([...shared].map(([id,body])=>({id,body})),[],[]);
 shared.set('art:episode:E01',{kind:'illustration',title:'Adelphi',illustrationId:'l01',episode:'E01',order:0,text:''});
@@ -86,6 +87,7 @@ try{
    await card.click();
    await page.locator('.scene-nav select').waitFor({state:'visible'});
    assert.equal(await page.locator('.story-guide .shared-scene').count(),1);
+   assert.equal(await page.getByRole('button',{name:'Read full episode narrative',exact:true}).count(),0);
    const ordering=await page.locator('.episode-header, .scene-nav, .story-guide').evaluateAll(els=>els.map(e=>e.className.split(' ')[0]));
    assert.deepEqual(ordering,['episode-header','scene-nav','story-guide']);
    assert.equal(await page.getByText('All scenes — routes and branching options',{exact:true}).count(),0);
@@ -151,7 +153,7 @@ try{
      await notesModal.getByRole('button',{name:'Save GM notes'}).click();await closeNotes();
      assert.equal((await page.evaluate(()=>window.qaRecords())).private['note:episode:E01'],'SECRET GM overview\n\nSECRET personal addition');
      assert(!('note:episode:E01' in (await page.evaluate(()=>window.qaRecords())).shared));
-     await page.getByRole('button',{name:'Read full episode narrative',exact:true}).click();
+     await page.evaluate(()=>window.qaOpenModule());
      const overviewModule=page.locator('dialog.module-dialog');
      assert.equal(await overviewModule.locator('summary').filter({hasText:/^Previously$/}).count(),0);
      const moduleNotes=await openNotes(overviewModule.locator('[data-material-kind=briefing]'),'Player Briefing');
@@ -275,7 +277,7 @@ try{
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['E01-S01'].text,'Revised briefing.');
      // Scene task controls were intentionally removed in 745f974.
      assert.equal(await page.getByRole('button',{name:'Recovery contract',exact:true}).count(),0);
-     await page.getByRole('button',{name:'Read full episode narrative',exact:true}).click();
+     await page.evaluate(()=>window.qaOpenModule());
      const module=page.locator('dialog.module-dialog');
      const chapter=module.locator('.module-chapter').first();
      assert.equal(await module.locator('.shared-scene').count(),3);
