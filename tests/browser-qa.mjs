@@ -121,6 +121,11 @@ try{
    assert.equal(await page.locator('.episode-header summary').filter({hasText:/^Previously$/}).count(),0);
    assert.equal(await overview.locator('.material-card h4').count(),0);
    assert.equal(await overview.locator('.episode-gm-notes').count(),0);
+   assert.equal(await overview.locator('.publication-clocks').count(),0);
+   assert.equal(await page.locator('.story-guide > .episode-clock-section').count(),1);
+   assert.equal(await page.locator('.story-guide > .shared-scene + .episode-clock-section').count(),1);
+   assert.equal(await page.locator('.story-guide + details > summary').innerText(),'Between episodes — resolution and next hooks');
+
    assert.equal(await overview.getByRole('button',{name:'GM notes: Player Briefing'}).count(),1);
 
    const m=await page.evaluate(()=>{
@@ -390,6 +395,10 @@ try{
      const module=page.locator('dialog.module-dialog');
      const chapter=module.locator('.module-chapter').first();
      assert.equal(await module.locator('.shared-scene').count(),3);
+     assert.equal(await module.locator('.episode-overview-content .publication-clocks').count(),0);
+     assert.equal(await module.locator('.module-chapter + .episode-clock-section').count(),1);
+     assert.equal(await module.locator('.episode-clock-section + details > summary').innerText(),'Between episodes — resolution and next hooks');
+
      const moduleText=chapter.locator(':scope > .material-card');
      const moduleSceneNote=await openNotes(moduleText,'Scene read-aloud');
      assert.equal(await moduleSceneNote.inputValue(),'SECRET edited scene notes');
