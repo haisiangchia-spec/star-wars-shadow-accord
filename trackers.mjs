@@ -14,7 +14,7 @@ export function validateTracker(config){
  if(!config.title.trim())throw Error('Enter a player-visible clock title.');
  if(!Number.isInteger(config.min)||!Number.isInteger(config.max)||config.min>=config.max)throw Error('Invalid clock range.');
  const ids=new Set();
- for(const r of config.rules){if(!r.id||ids.has(r.id)||!Number.isInteger(r.at)||r.at<config.min||r.at>config.max||!['up','down'].includes(r.direction)||!r.text.trim())throw Error('Each consequence needs a unique ID, valid threshold and text.');ids.add(r.id);const targets=new Set();for(const effect of r.effects||[]){if(!/^(scene|campaign):[\w-]+$/.test(effect.target)||targets.has(effect.target)||!(effect.action==='activate'&&config.min===0&&effect.target.startsWith('campaign:')||[-3,-2,-1,1,2,3,5].includes(effect.delta)))throw Error('Each linked clock needs a unique target and valid adjustment.');targets.add(effect.target)}}
+ for(const r of config.rules){if(!r.id||ids.has(r.id)||!Number.isInteger(r.at)||r.at<config.min||r.at>config.max||!['up','down'].includes(r.direction)||!r.text.trim())throw Error('Each consequence needs a unique ID, valid threshold and text.');ids.add(r.id);const targets=new Set();for(const effect of r.effects||[]){if(!/^(scene|campaign|personal|relationship):[\w-]+$/.test(effect.target)||targets.has(effect.target)||!(effect.action==='activate'&&effect.delta==null&&config.min===0&&/^(campaign|personal):/.test(effect.target)||effect.action==null&&(effect.target.startsWith('relationship:')?(!effect.unfinished&&[-2,-1,1,2].includes(effect.delta)):[-3,-2,-1,1,2,3,5].includes(effect.delta))))throw Error('Each linked clock needs a unique target and valid adjustment.');targets.add(effect.target)}}
  return config;
 }
 export function trackerGroups(specs,group,search='',publication='All'){
@@ -27,7 +27,7 @@ export function trackerGroups(specs,group,search='',publication='All'){
 export function isStrategyReveal(body){return ['plot','tracker'].includes(body?.kind)}
 
 // Scene tracker records augment their published Adventure clock, never the Campaign list.
-export function campaignTrackerReveals(reveals){return reveals.filter(x=>x.body?.kind==='tracker'&&!x.id.startsWith('tracker:scene:')&&!x.id.startsWith('tracker:rating:')&&!/^tracker:(heat|wanted|reduction):/.test(x.id))}
+export function campaignTrackerReveals(reveals){return reveals.filter(x=>x.body?.kind==='tracker'&&x.id!=='tracker:campaign:FC09'&&!x.id.startsWith('tracker:scene:')&&!x.id.startsWith('tracker:rating:')&&!/^tracker:(heat|wanted|reduction):/.test(x.id))}
 export function sceneTrackerReveals(reveals){return new Map(reveals.filter(x=>x.body?.kind==='tracker'&&x.id.startsWith('tracker:scene:')).map(x=>['clock:'+x.id.slice('tracker:scene:'.length),x.body]))}
 
 // Public descriptions contain no GM-only prepared triggers or outcomes.

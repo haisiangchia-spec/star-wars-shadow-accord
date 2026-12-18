@@ -80,3 +80,15 @@ test('prepared campaign rules survive revert and editable activation effects',()
  assert(!trackerContentChanged(restoreTrackerContent(changed,original),original));
  assert.notEqual(original.rules[1].effects,rules[1].effects);
 });
+
+test('private strategic leverage never appears through its legacy party-wide reveal',()=>{
+ const rows=['campaign:FC09','personal:FC09','personal:PCLOCK03','campaign:FC10'].map(k=>({id:'tracker:'+k,body:{kind:'tracker'}}));
+ assert.deepEqual(campaignTrackerReveals(rows),rows.slice(1));
+});
+test('personal quest effects allow own relationship adjustments and linked clock shifts',()=>{
+ const spec={key:'personal:PCLOCK05',title:'Protection',min:0,max:8};
+ const cfg=trackerDefaults(spec);cfg.rules[0].effects=[{target:'relationship:N01',delta:1},{target:'personal:PCLOCK06',action:'activate'},{target:'campaign:FC10',delta:2}];
+ assert.equal(validateTracker(cfg),cfg);
+ assert.throws(()=>validateTracker({...cfg,rules:[{...cfg.rules[0],effects:[{target:'relationship:N01',delta:3}]}]}));
+ assert.throws(()=>validateTracker({...cfg,rules:[{...cfg.rules[0],effects:[{target:'relationship:N01',action:'activate'}]}]}));
+});
