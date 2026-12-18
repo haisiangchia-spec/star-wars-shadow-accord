@@ -107,6 +107,7 @@ try{
    await page.screenshot({path:'qa-results/'+prefix+'-selector.png',fullPage:true});
    await card.click();
    await page.locator('.scene-nav select').waitFor({state:'visible'});
+   assert.deepEqual(await page.locator('nav.nav button').evaluateAll(buttons=>buttons.map(b=>b.dataset.group)),['adventure','characters','ship','strategy','journal','port','rules','history']);
    await page.locator('.episode-header .publication-switch').first().waitFor({state:'visible'});
    assert.deepEqual(await page.evaluate(()=>window.qaLoaded()),[],'Adventure must be ready without loading any other tab');
    assert.equal(await page.locator('[data-group="strategy"].app-panel').count(),0);
