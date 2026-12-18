@@ -326,7 +326,7 @@ try{
      await startEdit(roomCard);assert(await roomCard.getByRole('button',{name:'Revert to original'}).isDisabled());await roomCard.getByRole('button',{name:'Cancel edit'}).click();
      const npcCard=material.locator('[data-npc-id="N01"]');
      await assertView(npcCard);await startEdit(npcCard);await npcCard.getByRole('textbox',{name:'Description'}).fill('Updated public character description.');
-     await npcCard.getByRole('combobox',{name:'PC1',exact:true}).selectOption('2');await npcCard.getByRole('combobox',{name:'PC2',exact:true}).selectOption('-1');
+     await npcCard.getByRole('combobox',{name:'Veteran',exact:true}).selectOption('2');await npcCard.getByRole('combobox',{name:'Defector',exact:true}).selectOption('-1');
      await npcCard.getByRole('button',{name:'Save',exact:true}).click();
      await openNotes(npcCard,'Agent Example');
      dialog=page.locator('dialog.execution-dialog');
