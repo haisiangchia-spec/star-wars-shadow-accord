@@ -113,6 +113,9 @@ try{
      const confirmation=page.locator('dialog.confirmation-dialog');
      async function chooseConfirmation(action){await confirmation.getByRole('button',{name:action,exact:true}).click();await confirmation.waitFor({state:'detached'});await page.waitForFunction(()=>!window.qaBusy())}
      async function testNarrativeCard(card,id,label){
+       const titleField=card.getByRole('textbox',{name:'Player-visible title'});
+       assert.equal(await titleField.evaluate(el=>el.parentElement.textContent.trim()),'');
+       assert.equal(await titleField.evaluate(el=>getComputedStyle(el).fontWeight),'700');
        const original=await card.locator('textarea').inputValue(),revert=card.getByRole('button',{name:'Revert to original'}),save=card.getByRole('button',{name:'Save',exact:true}),toggle=card.getByRole('switch',{name:'Publish '+label});
        assert(await revert.isDisabled());
        await card.locator('textarea').fill('Unpublished draft for '+label);
@@ -187,6 +190,8 @@ try{
      await roomSwitch.click();
      assert.equal(await material.locator('.scene-character-card').count(),1);
      assert.equal(await material.getByRole('textbox',{name:'Card summary',exact:true}).count(),0);
+     assert.equal(await material.locator('.scene-material-fields label').count(),0);
+     assert.equal(await material.getByRole('textbox',{name:'Description',exact:true}).count(),3);
      await roomCard.locator('.scene-card-art').scrollIntoViewIfNeeded();
      await roomCard.locator('.scene-card-art img').evaluate(img=>img.decode());
      const locationLayout=await roomCard.locator('.scene-card-header').evaluate(header=>{const art=header.querySelector('.scene-card-art').getBoundingClientRect(),title=header.querySelector('.scene-card-title').getBoundingClientRect();return {width:header.getBoundingClientRect().width,imageWidth:art.width,imageBottom:art.bottom,titleTop:title.top}});
