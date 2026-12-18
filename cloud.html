@@ -122,7 +122,7 @@ function trackerCardContent(card,body,rules=null,fired={}){
  const header=E('div');header.className='scene-card-header';header.append(trackerGraphic(body));
  const copy=E('div');copy.className='scene-card-copy';const title=E('strong',body.title);title.className='content-view-title';const desc=E('div',body.description||body.text||trackerDescription(body.key||'campaign',body.title));desc.className='content-view-text';copy.append(title,desc);if(body.progressNotes)copy.append(E('p',body.progressNotes));header.append(copy);card.append(header);
  const consequences=rules?rules.map(r=>({...r,count:fired[r.id]||0})):(body.consequences||[]);
- if(consequences.length){const list=E('div');list.className='tracker-consequences';list.append(E('strong','Consequences'));for(const c of consequences){const active=!!c.count,line=E('div');line.className=active?'tracker-consequence':'tracker-threshold';line.dataset.triggered=String(active);const prefix=active?'Triggered: ':c.direction==='down'?'At ≤ '+c.at+': ':'At ≥ '+c.at+': ';line.textContent=(rules?prefix:'')+c.text+(c.count>1?' (×'+c.count+')':'')+(rules&&!c.share?' · GM only':'');list.append(line)}card.append(list)}
+ if(consequences.length){const list=E('div');list.className='tracker-consequences';list.append(E('strong','Consequences'));for(const c of consequences){const active=!!c.count,line=E('div');line.className=active?'tracker-consequence':'tracker-threshold';line.dataset.triggered=String(active);const prefix=active?'Triggered: ':c.direction==='down'?'At ≤ '+c.at+': ':'At ≥ '+c.at+': ';line.textContent=(rules?prefix:'')+c.text+(c.count>1?' (×'+c.count+')':'')+(rules&&!c.share?' · GM only':'');if(rules&&c.effects?.length){for(const effect of c.effects){const name=body.linkTargets?.find(t=>t.key===effect.target)?.title||effect.target;line.append(E('div','↳ '+name+' '+signedResolution(effect.delta)))}}list.append(line)}card.append(list)}
 }
 function newTrackerCard(key){const card=E('article');card.className='journal-card tracker-card';card.dataset.trackerId=key;card.dataset.mode='view';return card}
 function renderPlayerTrackers(panel,reveals){
@@ -143,7 +143,7 @@ async function saveTrackerConfig(spec,config){
  validateTracker(config);await put('gm_records',trackerConfigKey(spec.key),config);if(spec.key.startsWith('scene:')){const id='clock:'+spec.key.slice(6),old=await get('reveals',id);if(old&&!config.published)await removeReveal(id);else if(old&&config.published)await put('reveals',id,{...old,title:config.title,description:config.description},{recipient:null})}refreshStrategyTrackers()
 }
 function trackerConsequenceEditor(parent,spec,config,fired={}){
- const list=E('div');parent.append(list);let rules=(config.rules||[]).map(x=>({...x}));
+ const list=E('div');parent.append(list);let rules=(config.rules||[]).map(x=>({...x,effects:(x.effects||[]).map(e=>({...e}))}));
  function draw(){list.replaceChildren();for(const rule of rules){
   const card=E('div');card.className='tracker-rule';const line=E('div');line.className='tracker-rule-fields';card.append(line);
   const threshold=I(line,'Threshold','number',String(rule.at));threshold.min=spec.min;threshold.max=spec.max;threshold.oninput=()=>rule.at=Number(threshold.value);
@@ -151,6 +151,11 @@ function trackerConsequenceEditor(parent,spec,config,fired={}){
   const remove=iconButton('Remove consequence','close',()=>{rules=rules.filter(x=>x!==rule);draw()});line.append(remove);
   const txt=T(card,rule.text);txt.rows=3;txt.setAttribute('aria-label','Consequence');txt.oninput=()=>rule.text=txt.value;
   const label=E('label',' Auto-publish when reached');const share=E('input');share.type='checkbox';share.checked=rule.share;share.onchange=()=>rule.share=share.checked;label.prepend(share);card.append(label);
+  if(spec.linkTargets?.length){
+   rule.effects=rule.effects||[];
+   for(const effect of rule.effects){const effectRow=E('div');effectRow.className='tracker-rule-fields';const target=dropdown(effectRow,'Automatically shift',spec.linkTargets.map(t=>t.key));for(const o of target.options)o.textContent=spec.linkTargets.find(t=>t.key===o.value)?.title||o.value;target.value=effect.target;target.onchange=()=>effect.target=target.value;const delta=dropdown(effectRow,'Change',[-3,-2,-1,1,2,3,5]);delta.value=String(effect.delta);delta.onchange=()=>effect.delta=Number(delta.value);effectRow.append(iconButton('Remove linked shift','close',()=>{rule.effects=rule.effects.filter(e=>e!==effect);draw()}));card.append(effectRow)}
+   if(rule.effects.length<spec.linkTargets.length)card.append(B('Add linked clock shift',()=>{const target=spec.linkTargets.find(t=>!rule.effects.some(e=>e.target===t.key));if(target){rule.effects.push({target:target.key,delta:1});draw()}}))
+  }
   if(fired[rule.id])card.append(E('small','Triggered '+fired[rule.id]+' time(s)'));
   list.append(card)
  }}
@@ -377,7 +382,8 @@ function clockStrategyNotes(parent,ep,sc){const box=E('div');box.className='gm-c
 scope('Scene clocks',local,false);scope('Episode clocks',linked,true);if(sc===ep.scenes[0])box.append(E('small','On mission acceptance, activate and release only relevant objective clocks whose triggers are met. Opposition clocks remain dormant until their triggers occur.'));
 box.append(E('h4','Campaign clocks'));const notes=new Map(sceneCampaignClockNotes[sc.id]||[]);for(const item of sc.campaignClockStrategies||[])if(item.id)notes.set(item.id,item.text);const narrative=[sc.gm,sceneEdition(ep,sc)?.[0]].filter(Boolean).join(' ');for(const id of narrative.match(/\bFC\d{2}\b/g)||[])if(!notes.has(id))notes.set(id,'Review the applicable conditional change described in the scene guidance above. Do not advance or activate automatically.');if(sc===ep.scenes.at(-1)){const spec=pack.episodeResolution?.find(x=>x.id===ep.id);for(const rule of spec?.checks||[])if(/^FC\d+$/.test(rule.target)){const text=(notes.get(rule.target)||'')+' Resolution check: '+rule.label+' ('+(rule.delta>0?'+':'')+rule.delta+').';notes.set(rule.target,text.trim())}}if(!notes.size)box.append(E('p','None prepared.'));for(const [id,text] of notes){const spec=pack.factions?.find(x=>x.id===id);box.append(E('strong',id+' · '+(spec?.title||'Campaign clock')),E('p',text));if(spec?.trigger)box.append(E('small','Activation / trigger: '+spec.trigger));else box.append(E('small','Check existing campaign state; activate only if the established trigger is met.'));if(sc===ep.scenes.at(-1))box.append(E('small','Apply prepared resolution checks once through episode finalization; do not also apply the same change manually.'));else executionButton(box,'Review campaign clock',()=>executionJump('Private strategic campaign state',id))}parent.append(box)}
 function sceneClockSpec(ep,sc,c,scope,current=null){
- return {key:'scene:'+c.id,title:c.title,min:0,max:c.size,description:clockDefault(c),completion:c.playerCompletion||c.completion,playerCompletion:c.playerCompletion,gmNotes:[clockTriggerLabel(ep,c),'On completion: '+c.completion,sc?.clockStrategies?.[c.id]||sceneClockStrategies[sc?.id]?.[c.id]||localClockStrategies[c.id],current?.privateNotes].filter(Boolean).join('\n\n'),scope}
+ const linkTargets=(scope==='episode'?(pack.factions||[]).map(x=>({key:'campaign:'+x.id,title:x.title})):episodeClocks(ep).map(x=>({key:'scene:'+x.id,title:x.title}))).sort((a,b)=>a.title.localeCompare(b.title));
+ return {linkTargets,key:'scene:'+c.id,title:c.title,min:0,max:c.size,description:clockDefault(c),completion:c.playerCompletion||c.completion,playerCompletion:c.playerCompletion,gmNotes:[clockTriggerLabel(ep,c),'On completion: '+c.completion,sc?.clockStrategies?.[c.id]||sceneClockStrategies[sc?.id]?.[c.id]||localClockStrategies[c.id],current?.privateNotes].filter(Boolean).join('\n\n'),scope}
 }
 async function sceneClockSnapshot(ep,sc,c,scope){
  const id='clock:'+c.id,key='scene:'+c.id,[current,pub,saved,state]=await Promise.all([get('gm_records',id),get('reveals',id),get('gm_records',trackerConfigKey(key)),get('gm_records',trackerStateKey(key))]),spec=sceneClockSpec(ep,sc,c,scope,current);
@@ -390,12 +396,12 @@ async function persistSceneClock(ep,sc,c,snap,value,active,progress,notes){
  await put('gm_records',id,{...current,ticks,retainedTicks:progress,title:value.title,description:value.description,progressNotes:notes});
  if(value.published)await put('reveals',id,releaseStamp({kind:'clock',scope:spec.scope,episode:ep.id,order:spec.scope==='episode'?0:ep.scenes.indexOf(sc)+1,title:value.title,text:progress+'/'+c.size,active,description:value.description,progressNotes:notes}),{recipient:null});
  else if(pub)await removeReveal(id);
- markActivity(ep,sc,'Clock updated: '+value.title)
+ markActivity(ep,sc,'Clock updated: '+value.title);refreshStrategyTrackers();refreshExecutionViews()
 }
 function clockInline(parent,ep,sc,c,scope='scene'){
  const row=E('div');row.className='scene-clock-action';const card=newTrackerCard('scene:'+c.id);card.classList.add('execution-status');row.append(card);parent.append(row);let seq=0;
  card.executionRefresh=async()=>{const n=++seq,snap=await sceneClockSnapshot(ep,sc,c,scope);if(n!==seq)return;const {cfg,spec,state,ticks,retained,progressNotes}=snap;card.replaceChildren();
- trackerCardContent(card,{...cfg,key:spec.key,value:retained,active:ticks!==null,progressNotes},cfg.rules,state?.fired||{});
+ trackerCardContent(card,{...cfg,linkTargets:spec.linkTargets,key:spec.key,value:retained,active:ticks!==null,progressNotes},cfg.rules,state?.fired||{});
  const actions=E('div');actions.className='publication-actions';card.append(actions);
  clockActivationSwitch(actions,cfg.title,async()=>ticks!==null,async on=>{const fresh=await sceneClockSnapshot(ep,sc,c,scope);if(!await publicationConfirm(on?'Activate clock?':'Deactivate clock?',on?'Activate this clock without changing its progress?':'Pause this clock without losing progress? Publication is unchanged.',on?'Activate':'Deactivate'))return;await persistSceneClock(ep,sc,c,fresh,fresh.cfg,on,fresh.retained,fresh.progressNotes);await card.executionRefresh()});
  publicationSwitch(actions,'Publish '+cfg.title,async()=>!!cfg.published,async on=>{const fresh=await sceneClockSnapshot(ep,sc,c,scope);if(!await publicationConfirm(on?'Publish clock?':'Unpublish clock?',on?'Share this clock with players?':'Remove this clock and its consequences from player view?',on?'Publish':'Unpublish'))return;await persistSceneClock(ep,sc,c,fresh,{...fresh.cfg,published:on},fresh.ticks!==null,fresh.retained,fresh.progressNotes);await card.executionRefresh()});
