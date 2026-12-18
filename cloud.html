@@ -260,7 +260,7 @@ function publicationText(ep,sc,kind){
  const box=materialPanel(label);
  const fallback=kind==='crawl'?(episodeCrawls[ep.id]||ep.playerCrawl||''):(sc?.player??(ep.id==='E01'?episodePlayerBriefings[ep.id]:(ep.playerBriefing||'')));
  const original={title:sc?.title||ep.title,text:fallback};
- const title=I(box,'Player-visible title','text',original.title);if(!sc){title.parentElement.firstChild.remove();title.setAttribute('aria-label','Player-visible title');title.classList.add('publication-title')}
+ const title=I(box,'Player-visible title','text',original.title);title.parentElement.firstChild.remove();title.setAttribute('aria-label','Player-visible title');title.classList.add('publication-title');
  const txt=T(box,fallback);txt.rows=kind==='crawl'?6:(sc||ep.id==='E01'?12:5);
  const controls=E('div');controls.className='publication-actions';box.append(controls);
  const message=E('small','Loading saved draft…');message.setAttribute('role','status');box.append(message);

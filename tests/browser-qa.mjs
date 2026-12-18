@@ -157,6 +157,9 @@ try{
      const scene=page.locator('.story-guide .shared-scene');
      const material=scene.locator('.player-publication');
      const text=scene.locator(':scope > .material-card');
+     const sceneTitle=text.getByRole('textbox',{name:'Player-visible title'});
+     assert.equal(await sceneTitle.evaluate(el=>el.parentElement.textContent.trim()),'');
+     assert.equal(await sceneTitle.evaluate(el=>getComputedStyle(el).fontWeight),'700');
      assert.deepEqual(await scene.locator(':scope > h3, :scope > .material-card, :scope > .scene-gm-notes, :scope > .scene-player-material').evaluateAll(els=>els.map(e=>e.matches('h3')?'title':e.matches('.material-card')?'read-aloud':e.matches('.scene-gm-notes')?'gm-notes':'player-material')),['title','read-aloud','gm-notes','player-material']);
      const sceneNotes=scene.locator('.scene-gm-notes');
      const sceneNote=sceneNotes.getByRole('textbox',{name:'GM Notes'});
