@@ -678,7 +678,7 @@ async function openMaterialNotes(opts,title){
   const value=notes.value;await put('gm_records',opts.privateKey,value);baseline=value;savedText=value;notes.dataset.dirty=String(notes.value!==value);message.textContent='Saved';opts.onSave?.();if(notes.dataset.dirty!=='true')setMode(false);refreshExecutionViews()
  });
  notes.oninput=()=>{notes.dataset.dirty='true';message.textContent='Unsaved changes'};actions.append(edit,save,cancel);box.append(message);setMode(false);
- try{baseline=await get('gm_records',opts.privateKey);const legacy=baseline===undefined&&opts.legacyKey?await get('gm_records',opts.legacyKey):null;savedText=typeof baseline==='string'?baseline:[opts.prepared,typeof legacy==='string'&&legacy?'Personal notes\n'+legacy:''].filter(Boolean).join('\n\n');notes.value=savedText;loaded=true;notes.disabled=false;setMode(false);opts.extra?.(body)}catch(e){message.textContent=e.message||String(e)}
+ try{baseline=await get('gm_records',opts.privateKey);const legacy=baseline===undefined&&opts.legacyKey?await get('gm_records',opts.legacyKey):null;const addition=pack?.gmNoteAdditions?.[opts.privateKey];savedText=typeof baseline==='string'?baseline:[opts.prepared,typeof addition==='string'&&addition.trim()?addition:'',typeof legacy==='string'&&legacy?'Personal notes\n'+legacy:''].filter(Boolean).join('\n\n');notes.value=savedText;loaded=true;notes.disabled=false;setMode(false);opts.extra?.(body)}catch(e){message.textContent=e.message||String(e)}
 }
 let pcSlotCache=null;
 function gmPcSlots(){
