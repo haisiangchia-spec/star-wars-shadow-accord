@@ -2,6 +2,8 @@ import { chromium } from 'playwright';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
+// Check venture progress independently of the broader Adventure fixture.
+await import('./venture-manual-progress.mjs');
 const source = await readFile('cloud.html','utf8');
 const hash = s => createHash('sha256').update(s).digest('hex');
 // Every app module import must use the current Git blob hash, including when an old
