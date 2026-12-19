@@ -110,3 +110,13 @@ test('shift coverage counts each one-time rule only once and excludes reductions
  assert.deepEqual(trackerShiftCoverage({max:8,value:2},list),{remaining:2,shortfall:4});
  assert.deepEqual(trackerShiftCoverage({max:4,value:0},index.get('scene:C01')),{remaining:1,shortfall:3});
 });
+
+test('activation-only opportunities appear in shifts but do not inflate clock coverage',async()=>{
+ const {trackerShiftIndex,trackerShiftCoverage}=await import('../trackers.mjs');
+ const pack={factions:[{id:'FC07',title:'Vale',size:4}],episodes:[{id:'E01',title:'Episode',scenes:[{id:'S1',title:'First',clocks:[{id:'C01',size:4,title:'Local'}],consequences:[{clock:'C01',label:'Condition met',delta:0,action:'activate'},{clock:'C01',label:'Progress',delta:1}]}]}],episodeResolution:[{id:'E01',checks:[{id:'activate',target:'FC07',action:'activate',delta:0,scenes:['S1'],condition:'Discovered'}]}]};
+ const {index}=trackerShiftIndex(pack);
+ assert.equal(index.get('scene:C01')[0].action,'activate');
+ assert.equal(index.get('campaign:FC07')[0].reference,'S1 · First');
+ assert.deepEqual(trackerShiftCoverage({max:4,value:0},index.get('scene:C01')),{remaining:1,shortfall:3});
+ assert.deepEqual(trackerShiftCoverage({max:4,value:0},index.get('campaign:FC07')),{remaining:0,shortfall:4});
+});

@@ -80,13 +80,13 @@ export function trackerShiftIndex(pack,rows=[]){
   for(const c of ep.clocks||[])specs.set('scene:'+c.id,{...c,reference:ep.id+' · '+ep.title});
   for(const sc of ep.scenes||[]){
    for(const c of sc.clocks||[])specs.set('scene:'+c.id,{...c,reference:sceneRef(ep,sc)});
-   for(const [i,r] of (sc.consequences||[]).entries())if(r.clock&&Number.isInteger(r.delta)&&r.delta!==0){const id='resolution-action:'+ep.id+':'+sc.id+':rule:'+i;add('scene:'+r.clock,{id,reference:sceneRef(ep,sc),reason:r.condition||r.label,delta:r.delta,applied:records.has(id)})}
+   for(const [i,r] of (sc.consequences||[]).entries())if(r.clock&&(r.action==='activate'||Number.isInteger(r.delta)&&r.delta!==0)){const id='resolution-action:'+ep.id+':'+sc.id+':rule:'+i;add('scene:'+r.clock,{id,reference:sceneRef(ep,sc),reason:r.condition||r.label,delta:r.delta??0,action:r.action,applied:records.has(id)})}
   }
-  for(const r of (pack.episodeResolution||[]).find(x=>x.id===ep.id)?.checks||[])if(r.target&&Number.isInteger(r.delta)&&r.delta!==0){const id='resolution-action:'+ep.id+':'+r.id;const refs=(r.scenes||[]).map(id=>sceneRef(ep,ep.scenes.find(x=>x.id===id)));add('campaign:'+r.target,{id,reference:refs.join(' / ')||sceneRef(ep,null),reason:r.condition||r.label,delta:r.delta,applied:records.has(id)})}
+  for(const r of (pack.episodeResolution||[]).find(x=>x.id===ep.id)?.checks||[])if(r.target&&(r.action==='activate'||Number.isInteger(r.delta)&&r.delta!==0)){const id='resolution-action:'+ep.id+':'+r.id;const refs=(r.scenes||[]).map(id=>sceneRef(ep,ep.scenes.find(x=>x.id===id)));add('campaign:'+r.target,{id,reference:refs.join(' / ')||sceneRef(ep,null),reason:r.condition||r.label,delta:r.delta??0,action:r.action,applied:records.has(id)})}
  }
- for(const [id,r] of records)if(id.startsWith('resolution-rule:')&&['scene','campaign','faction','personal'].includes(r.kind)&&Number.isInteger(r.delta)&&r.delta!==0){
+ for(const [id,r] of records)if(id.startsWith('resolution-rule:')&&['scene','campaign','faction','personal'].includes(r.kind)&&(r.action==='activate'||Number.isInteger(r.delta)&&r.delta!==0)){
   const action=id.replace('resolution-rule:','resolution-action:'),ep=pack.episodes?.find(e=>e.id===id.split(':')[1]),sc=ep?.scenes?.find(s=>s.id===r.scene);
-  add(r.kind+':'+r.target,{id:action,reference:ep?sceneRef(ep,sc):r.scene||'Episode resolution',reason:r.condition||r.label,delta:r.delta,applied:records.has(action)});
+  add(r.kind+':'+r.target,{id:action,reference:ep?sceneRef(ep,sc):r.scene||'Episode resolution',reason:r.condition||r.label,delta:r.delta??0,action:r.action,applied:records.has(action)});
  }
  for(const [key,spec] of specs){const cfg=records.get('tracker-config:'+key)||spec;for(const r of cfg.rules||[])for(const e of r.effects||[]){if(!e.target||e.target.startsWith('relationship:'))continue;const id='clock-effect:'+key+':'+r.id+':'+e.target;add(e.target,{id,reference:spec.reference,reason:(cfg.title||spec.title)+' · '+r.text,delta:e.delta||0,action:e.action,unfinished:e.unfinished,applied:records.has(id)});}}
  return {index,history:key=>records.get('tracker-shifts:'+key)||[]};
