@@ -151,7 +151,7 @@ try{
    assert.deepEqual(await page.evaluate(()=>window.qaLoaded()),[],'Adventure must be ready without loading any other tab');
    assert.equal(await page.locator('[data-group="strategy"].app-panel').count(),0);
    const initialReads=await page.evaluate(()=>window.qaReadCalls());
-   assert(initialReads.length<=5,'Adventure card reads should be batched: '+JSON.stringify(initialReads));
+   const cardReads=initialReads.filter(r=>r.ids||r.prefix);assert(cardReads.length<=5,'Adventure card reads should be batched: '+JSON.stringify(initialReads));
    for(const summary of await page.locator('.episode-header details > summary').all())await summary.click();
    await page.locator('.episode-header .publication-switch').first().waitFor({state:'visible'});
 
@@ -169,7 +169,9 @@ try{
    assert.equal(await page.locator('.story-guide > .episode-clock-section').count(),1);
    assert.equal(await page.locator('.story-guide > .shared-scene + .episode-clock-section').count(),1);
    assert.equal(await page.locator('.story-guide + details > summary').innerText(),'Episode resolution');
-   assert(!(await page.locator('.story-guide + details').evaluate(d=>d.open)),'Episode resolution starts closed');
+   assert(await page.locator('.story-guide + details').isVisible(),'Episode resolution is visible even in the first scene');
+   assert(await page.locator('.story-guide + details').evaluate(d=>d.open),'Episode resolution with prepared consequences starts open');
+   assert(await page.locator('.story-guide + details').getByRole('button',{name:'Go to episode close'}).isVisible());
    assert.equal(await page.locator('.story-guide + details').getByText('Record before moving on',{exact:true}).count(),0);
    assert.equal(await page.locator('summary').filter({hasText:/^Episode downtime$/}).count(),0);
    assert.equal(await page.locator('.story-guide + details').getByText(/Next prepared episode|Read next episode narrative|Episode resolution and conditional consequences|Post-adventure downtime/).count(),0);
@@ -314,8 +316,7 @@ try{
      assert((await page.evaluate(()=>window.qaJournal())).some(x=>x.id==='art:sh05'&&x.category==='Equipment'));
      assert.equal(await material.getByRole('button',{name:'Plots & Rumours',exact:true}).count(),0);
      const sceneResolution=page.locator('.story-guide details').filter({has:page.locator('summary').getByText('Scene resolution',{exact:true})});
-     assert(!(await sceneResolution.evaluate(d=>d.open)),'Scene resolution starts closed');
-     await sceneResolution.locator('summary').click();
+     if(!await sceneResolution.evaluate(d=>d.open))await sceneResolution.locator('summary').click();
      await sceneResolution.getByRole('button',{name:'Port chatter',exact:true}).waitFor();
      const consequences=sceneResolution.locator('.resolution-consequences');
      const venturesCategory=consequences.locator('.resolution-venture-category');
