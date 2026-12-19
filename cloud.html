@@ -61,7 +61,7 @@ function pcSlotLabel(row){
  return template;
 }
 
-import {trackerDefaults,trackerRule,validateTracker,trackerGroups,isStrategyReveal,campaignTrackerReveals,sceneTrackerReveals,trackerDescription,trackerConfig,trackerContentChanged,restoreTrackerContent,trackerShiftIndex,trackerShiftCoverage} from './trackers.mjs?v=1a73ae25154c';
+import {trackerDefaults,trackerRule,validateTracker,validateDirectAwards,trackerGroups,isStrategyReveal,campaignTrackerReveals,sceneTrackerReveals,trackerDescription,trackerConfig,trackerContentChanged,restoreTrackerContent,trackerShiftIndex,trackerShiftCoverage} from './trackers.mjs?v=790f0d5a290c';
 import {plotCatalog,scenePlotItems,plotOriginal,plotPublicCopy,plotReferenceKey,plotDraftKey,plotRevealKey,previewKnowledge,knowledgeCardKey,samplePrivateKnowledge} from './plots.mjs?v=09a9e384d7d0';
 import {preparedCharacterDescription,visibleCharacterDescription} from './characters.mjs?v=4230de22eddb';
 import {illustrationIds,illustrationAsset,illustrationNames,illustrationCategory,sceneLocationIds,sceneEquipmentIds,locationRevealKeys,illustrationDetails,withIllustrationDetails} from './locations.mjs?v=d85c8e7df68f';
@@ -255,7 +255,7 @@ function characterAssignmentsFor(record,data){
  }
  const plots=new Map();for(const k of known.filter(k=>k.sheet_id===id))plots.set(k.id,{title:k.title,text:k.description,kind:k.kind});
  for(const r of reveals){const b=r.body;if(owner&&r.recipient===owner&&b&&['plot','rumour','clue','conclusion','knowledge','note'].includes(b.kind))plots.set(r.id,{title:b.title,text:b.description||b.text,kind:b.kind})}
- return {relationships,quests,ventures,plots:[...plots.values()],gm}
+ return {relationships,quests,ventures,plots:[...plots.values()],gm,sheetId:id}
 }
 function characterEquipment(body){
  const source=Array.isArray(body.equipment)?body.equipment:[],names=source.map(v=>typeof v==='string'?v:v?.name||v?.title).filter(Boolean);
@@ -349,6 +349,59 @@ function characterAssignedClock(item,gm){
 function characterRelationshipRow(item){
  const row=E('div');row.className='character-relationship';const head=E('div');head.className='character-condition-head';head.append(svgIcon(uiPaths.quality),E('span',item.title),E('strong',trustLabel(item.trust)));row.append(head);const bar=E('div');bar.className='tracker-range condition-range';bar.style.setProperty('--condition-accent',item.trust<0?'#a52d38':item.trust>0?'#536E43':'#c5ab73');bar.setAttribute('aria-label','Relationship rating '+item.trust);for(let n=-2;n<=2;n++){const el=E('span');el.title=String(n);if(n===item.trust)el.className='selected';bar.append(el)}row.append(bar);return row
 }
+const assetCategories={position:'Improve position',effect:'Improve effect',scale:'Increase scale',potency:'Provide potency',permission:'Enable an action',avoid_roll:'Avoid a roll'};
+const assetDurations={permanent:'Permanent',job:'Next job / episode',single_use:'Single use (return/consume)',standby:'Standby until used or returned'};
+function assetForm(parent,initial={},options={}){
+ const name=options.name===false?null:I(parent,'Asset name','text',initial.name||'');
+ const quality=options.quality===false?null:I(parent,'Quality (optional)','number',initial.quality??'');if(quality){quality.min=0;quality.max=20}
+ const duration=dropdown(parent,'Duration',options.durations||Object.keys(assetDurations));for(const o of duration.options)o.textContent=assetDurations[o.value];duration.value=initial.duration||options.durations?.[0]||'permanent';
+ const description=T(parent,initial.description||'');description.setAttribute('aria-label','Asset description');description.placeholder='What is the asset?';description.rows=2;
+ const box=E('div');box.append(E('strong','Benefit categories'));const checks=[];for(const [key,title] of Object.entries(assetCategories)){const label=E('label',title),input=E('input');input.type='checkbox';input.checked=(initial.categories||[]).includes(key);label.prepend(input);box.append(label);checks.push({key,input})}parent.append(box);
+ const benefit=T(parent,initial.benefit||'');benefit.setAttribute('aria-label','Mechanical benefit');benefit.placeholder='Describe how the GM can adjudicate the benefit';benefit.rows=2;
+ const applicable=I(parent,'Applicable skills or situation','text',initial.applicable||'');
+ return ()=>({...initial,...(name?{name:name.value.trim()}:{}),...(quality?{quality:quality.value===''?null:Number(quality.value)}:{}),duration:duration.value,description:description.value.trim(),categories:checks.filter(x=>x.input.checked).map(x=>x.key),benefit:benefit.value.trim(),applicable:applicable.value.trim()})
+}
+function assetView(asset,controls=null){
+ const card=E('article');card.className='journal-card tracker-card asset-card';card.append(E('h4',asset.name||'Asset'),E('small',[assetDurations[asset.duration]||asset.duration||'Permanent',asset.quality!=null?'Quality '+asset.quality:''].filter(Boolean).join(' · ')));
+ if(asset.description)card.append(E('p',asset.description));const cats=(asset.categories||[]).map(k=>assetCategories[k]).filter(Boolean);if(cats.length)card.append(E('strong',cats.join(' · ')));
+ if(asset.benefit)card.append(E('p',asset.benefit));if(asset.applicable)card.append(E('p','Applies to: '+asset.applicable));if(asset.source)card.append(E('small',asset.source));if(controls)card.append(controls);return card
+}
+function manageAssetModal(sheet,asset,refresh){
+ const {d,body}=executionDialog(asset?.name?'Edit asset · '+asset.name:'Create asset');const original={id:asset?.id||crypto.randomUUID(),duration:'permanent',...asset};const read=assetForm(body,original);
+ body.append(B('Save asset',async()=>{const a=read();if(!a.name)throw Error('Enter an asset name');if(!await publicationConfirm('Save asset?',a.name+' · '+assetDurations[a.duration],'Save'))return;check(await db.rpc('manage_asset_card',{p_campaign:cid(),p_sheet:sheet,p_asset:a,p_remove:false}));d.close();await refresh()}));
+ if(asset?.id)body.append(B('Remove / return asset',async()=>{if(!await publicationConfirm('Remove asset?',asset.name+' will be removed from the sheet.','Remove'))return;check(await db.rpc('manage_asset_card',{p_campaign:cid(),p_sheet:sheet,p_asset:{id:asset.id},p_remove:true}));d.close();await refresh()}))
+}
+function renderAssets(parent,assets,sheet,refresh,gm){
+ const list=E('div');for(const a of assets){const controls=gm&&sheet&&a.id?iconButton('Edit asset '+a.name,'edit',()=>manageAssetModal(sheet,a,refresh)):null;list.append(assetView(a,controls))}
+ if(!assets.length)list.append(E('p','No assets recorded.'));if(gm&&sheet)list.append(B('Create asset',()=>manageAssetModal(sheet,null,refresh)));
+ collapsible(parent,'Equipment and assets ('+assets.length+')',[list]);
+}
+const directAwardTypes={asset:'Asset card',xp:'XP award',cred:'Cred award',faction:'Faction standing shift',relationship:'Relationship shift',information:'Personal plot / rumour',activate_quest:'Activate personal quest',activate_clock:'Activate campaign clock',unlock_venture:'Unlock venture'};
+function directAwardLabel(a){const prefix=a.requires_info?'If information '+a.requires_info+' is known: ':'';const who={crew:'Crew',owner:'Quest owner',lead:'Lead contributor',contributors:'All contributors'}[a.recipient]||a.recipient||'';if(a.type==='asset')return prefix+'Asset · '+(a.asset?.name||'Untitled')+' · '+who;if(a.type==='information')return prefix+'Information · '+(a.title||a.info_ref)+' ['+(a.info_ref||'reference pending')+'] · '+who;if(['xp','cred'].includes(a.type))return prefix+a.type.toUpperCase()+' +'+a.amount+' · '+who;return prefix+(directAwardTypes[a.type]||a.type)+' · '+(a.target||'')+(a.amount?' '+signedResolution(a.amount):'')}
+function directAwardEditor(parent,rule,spec,redraw){
+ rule.awards=rule.awards||[];for(const a of rule.awards){
+  const card=E('div');card.className='tracker-rule';parent.append(card);
+  const type=dropdown(card,'Consequence type',Object.keys(directAwardTypes));for(const o of type.options)o.textContent=directAwardTypes[o.value];type.value=a.type;type.onchange=()=>{a.type=type.value;delete a.target;delete a.amount;redraw()};
+  const requires=I(card,'Requires information reference (optional)','text',a.requires_info||'');requires.oninput=()=>a.requires_info=requires.value.trim();
+  if(['xp','cred','asset','relationship','information'].includes(a.type)){
+   let options=spec.key.startsWith('venture:')?['lead','contributors','crew','PC01','PC02','PC03']:spec.key.startsWith('personal:')?['owner','crew','PC01','PC02','PC03']:['crew','PC01','PC02','PC03'];
+   if(['relationship','information'].includes(a.type))options=options.filter(x=>x!=='crew');const recipient=dropdown(card,'Recipient',options);for(const o of recipient.options)o.textContent={crew:'Shared crew',lead:'Lead contributor',contributors:'All contributors',owner:'Quest owner'}[o.value]||ventureAudience(o.value,pack.characters||[]);if(!options.includes(a.recipient))a.recipient=options[0];recipient.value=a.recipient;recipient.onchange=()=>a.recipient=recipient.value;
+  }
+  if(a.type==='asset'){
+   a.asset=a.asset||{name:'',duration:'permanent',categories:[]};
+   const read=assetForm(card,a.asset);const sync=()=>a.asset=read();card.addEventListener('input',sync);card.addEventListener('change',sync);
+  }
+  if(['xp','cred','faction','relationship'].includes(a.type)){const field=I(card,'Amount / shift','number',a.amount??1);a.amount=Number(field.value);field.oninput=()=>a.amount=Number(field.value)}
+  if(a.type==='information'){for(const [k,label] of [['info_ref','Information reference'],['title','Title'],['text','Player-visible information']]){const f=k==='text'?T(card,a[k]||''):I(card,label,'text',a[k]||'');if(k==='text'){f.setAttribute('aria-label',label);f.rows=3}f.oninput=()=>a[k]=f.value.trim()}const kind=dropdown(card,'Information type',['plot','rumour']);kind.value=a.kind||'rumour';a.kind=kind.value;kind.onchange=()=>a.kind=kind.value}
+  if(['faction','relationship','activate_quest','activate_clock','unlock_venture'].includes(a.type)){
+   const options=({faction:pack.organizations,relationship:pack.npcs,activate_quest:pack.personalClocks,activate_clock:pack.factions,unlock_venture:pack.quests})[a.type]||[];
+   if(a.type==='unlock_venture'){const f=I(card,'Venture ID','text',a.target||'');f.oninput=()=>a.target=f.value.trim()}
+   else{const f=dropdown(card,'Target',['',...options.map(x=>x.id)]);for(const o of f.options)if(o.value)o.textContent=options.find(x=>x.id===o.value)?.title||o.value;f.value=a.target||'';f.onchange=()=>a.target=f.value}
+  }
+  card.append(iconButton('Remove direct consequence','close',()=>{rule.awards=rule.awards.filter(x=>x!==a);redraw()}))
+ }
+ parent.append(B('Add direct consequence',()=>{rule.awards.push({id:crypto.randomUUID(),type:'xp',amount:1,recipient:spec.key.startsWith('venture:')?'contributors':spec.key.startsWith('personal:')?'owner':'crew'});redraw()}))
+}
 function sheetView(parent,body,assigned={}){
  assigned=assigned||{};
  const b=E('section');parent.append(b);b.className='character-card';b.dataset.mode='view';
@@ -364,12 +417,12 @@ function sheetView(parent,body,assigned={}){
  const abilities=E('div');for(const ability of body.abilities||[]){const name=typeof ability==='string'?ability:(ability.name||ability.title||'Ability');const detail=typeof ability==='object'?(ability.description||ability.text||ability.effect||''):'';const item=E('div');item.append(E('strong',name));const catalog=(pack?.abilities||pack?.specialAbilities||[]);const explanation=abilityExplanation(name,detail,catalog);item.append(E('p',explanation||'Ability description not available in the campaign data; ask the GM to confirm its exact effect.'));abilities.append(item)}if(!(body.abilities||[]).length)abilities.append(E('p','No special abilities recorded.'));collapsible(b,'Abilities ('+(body.abilities||[]).length+')',[abilities]);
  const note=E('p',body.profile_notes||'No player notes.');note.className='character-note';collapsible(b,'Player notes',[note]);
  const equipment=characterEquipment(body),counts=new Map();for(const name of equipment)counts.set(name,(counts.get(name)||0)+1);
- characterAssignmentSection(b,'Equipment and assets',[...counts,...(body.downtime_assets||[]).map(a=>[a.name+' · Quality '+a.quality+' · Temporary',1])],([name,count])=>E('p',name+(count>1?' ×'+count:'')));
+ renderAssets(b,[...[...counts].map(([name,count])=>({name:name+(count>1?' ×'+count:''),duration:'permanent'})),...(body.asset_cards||[]),...(body.downtime_assets||[]).map(a=>({...a,duration:'job'}))],assigned.sheetId,assigned.assetRefresh||home,assigned.gm);
  characterAssignmentSection(b,'Relationships',assigned.relationships||[],characterRelationshipRow);
  characterAssignmentSection(b,'Personal quest clocks',assigned.quests||[],x=>characterAssignedClock(x,assigned.gm));
  characterAssignmentSection(b,'Ongoing ventures',assigned.ventures||[],x=>characterAssignedClock(x,assigned.gm));
  characterAssignmentSection(b,'Long-term projects',Object.values(body.downtime_projects||{}),p=>{const c=newTrackerCard('project:'+p.title);trackerCardContent(c,{key:'project:'+p.title,title:p.title,min:0,max:p.size,value:p.progress,active:true,description:p.completed?(p.consequence||'Completed'):'',omitCoverage:true});return c});
- characterAssignmentSection(b,'Personal plots and rumours',assigned.plots||[],x=>{const row=E('div');row.append(E('strong',x.title));if(x.text)row.append(E('p',x.text));return row});
+ characterAssignmentSection(b,'Personal plots and rumours',[...(assigned.plots||[]),...(body.personal_information||[])],x=>{const row=E('div');row.append(E('strong',x.title));if(x.text)row.append(E('p',x.text));return row});
  characterAssignmentSection(b,'Venture achievements',characterAchievements(body),r=>{const row=E('div');row.append(E('strong',r.achievement||r.title));if(r.title&&r.achievement)row.append(E('small',r.title));return row});
  const history=E('div');const entries=Array.isArray(body.character_history)?body.character_history:[];if(entries.length)for(const e of entries.slice().reverse()){const line=E('p');line.textContent=[e.at||e.created_at||'',e.event||e.description||e.operation||''].filter(Boolean).join(' · ');history.append(line)}else history.append(E('p','No character-specific history recorded yet.'));collapsible(b,'Character History ('+entries.length+')',[history]);
  const tools=E('div');tools.className='publication-actions character-actions';b.append(tools);b.sheetActions=tools;return b
@@ -469,7 +522,7 @@ async function crewPanel(isGM){
   const stats=E('div');stats.className='sheet-stats';stats.append(statTile('Quality',state.quality,'quality'),statTile('Cred',state.cred,'cred'),statTile('Gambits',state.gambits,'gambit'),statTile('Crew XP',state.xp,'xp'),statTile('Debt',state.debt||0,'cred'));display.append(stats,progressClock('Crew advancement',Math.min(8,state.xp),8),E('p',state.xp+' XP available · '+state.upgrade_boxes+' unspent upgrade boxes'));
   const systems=E('div');systems.className='ship-systems';for(const k of ['engines','hull','comms','weapons']){const damage=state.damage?.[k]||0,eff=Math.max(0,state[k]-damage),mods=(state.modules?.[k]||[]).map(m=>m+(state.disabled_modules?.[m]?' (disabled)':'')),row=E('div');row.className='system-card';row.append(statTile(k.toUpperCase(),eff+'/'+state[k],k,'Effective rating / installed rating. Damage '+damage),E('small',damage?'Damage '+damage:'Operational'));collapsible(row,'Modules ('+mods.length+')',[E('p',mods.join(' · ')||'None')]);systems.append(row)}display.append(systems,E('p','Upkeep '+state.upkeep+' Cred · Unpaid '+state.unpaid));
   characterAssignmentSection(display,'Crew special abilities',state.abilities||[],name=>{const row=E('div');row.append(E('strong',name),E('p',crewAbilityText(name)));return row});
-  characterAssignmentSection(display,'Installed upgrades',state.upgrades||[],name=>E('p',name));characterAssignmentSection(display,'Crew advancement history',history,entry=>E('p',crewHistoryText(entry)))
+  renderAssets(display,state.asset_cards||[],'crew',()=>refresh(true),isGM);characterAssignmentSection(display,'Installed upgrades',state.upgrades||[],name=>E('p',name));characterAssignmentSection(display,'Crew advancement history',history,entry=>E('p',crewHistoryText(entry)))
  }
  await refresh(true);panel.classList.add('execution-status');panel.executionRefresh=()=>refresh(true);panel.onNavVisible=()=>refresh();panel.append(iconButton('Refresh ship','refresh',()=>refresh(true),'Refresh'));
  if(!isGM){const timer=setInterval(()=>{if(!panel.isConnected){clearInterval(timer);return}if(!panel.hidden)refresh().catch(e=>status.textContent=e.message)},5000);return}
@@ -506,7 +559,7 @@ function downtimeResultText(r){
 }
 async function downtimeResolveModal(request,character,crew,refresh){
  const {d,body}=executionDialog('Resolve · '+downtimeActivities[request.activity]);d.classList.add('tracker-editor');
- const a=request.activity,b=character.body,opts={},fields={};
+ const a=request.activity,b=character.body,opts={},fields={};let readAsset=null;
  body.append(E('p',b.name+' · '+downtimeModes[request.mode]));
  const add=(key,label,type='text',v='')=>fields[key]=I(body,label,type,v);
  const choose=(key,label,values)=>fields[key]=dropdown(body,label,values);
@@ -540,7 +593,7 @@ async function downtimeResolveModal(request,character,crew,refresh){
  }
  if(a==='recover')toggle('self_treat','Treat own harm (1 Stress)');
  if(a==='project'){add('target','Project name','text',request.target);choose('size','New clock size',[4,6,8,10,12]);fields.size.value='6';add('consequence','Completion consequence');add('award','Equipment on completion (optional)')}
- if(a==='acquire_asset'||a==='craft'){add('target',a==='craft'?'Item name':'Asset name','text',request.target);choose('minimum_quality','GM-required minimum quality',[0,1,2,3,4,5,6,7,8,9,10]);if(a==='craft')toggle('schematic','Schematic, materials and tools confirmed')}
+ if(a==='acquire_asset'||a==='craft'){add('target',a==='craft'?'Item name':'Asset name','text',request.target);choose('minimum_quality','GM-required minimum quality',[0,1,2,3,4,5,6,7,8,9,10]);if(a==='craft')toggle('schematic','Schematic, materials and tools confirmed');readAsset=assetForm(body,{duration:a==='craft'?'permanent':'job'},{name:false,quality:false,durations:a==='craft'?['permanent']:['job','single_use','standby']})}
  if(a==='repair'){choose('target','Damaged system',['engines','hull','comms','weapons']);if([...fields.target.options].some(o=>o.value===request.target))fields.target.value=request.target}
  if(a==='lay_low'){
   const strategy=await get('gm_records','strategy-state'),choices=(pack.factions||[]).filter(c=>strategy?.clocks?.[c.id]?.active&&strategy.clocks[c.id].ticks>0);
@@ -553,7 +606,7 @@ async function downtimeResolveModal(request,character,crew,refresh){
   if(busy)return;busy=true;msg.textContent='';
   try{
    for(const [key,x] of Object.entries(fields)){if(key==='roll'||key==='clock'||key==='reason')continue;opts[key]=x.type==='checkbox'?x.checked:['pool','boost','size','minimum_quality','vice_modifier'].includes(key)?Number(x.value):x.value.trim()}
-   if(a==='lay_low'){if(!fields.clock.value||!fields.reason.value.trim())throw Error('Choose a threat and reason');opts.target=fields.clock.value+'|'+fields.reason.value.trim()}
+   if(readAsset)opts.asset_card=readAsset();if(a==='lay_low'){if(!fields.clock.value||!fields.reason.value.trim())throw Error('Choose a threat and reason');opts.target=fields.clock.value+'|'+fields.reason.value.trim()}
    const roll=fields.roll?.value||'';if(dice&&!roll)throw Error('Enter the physical result');if(roll==='Critical'&&Number(fields.pool.value)<2)throw Error('Critical requires at least two dice');
    if(!await publicationConfirm('Resolve downtime activity?','Confirm '+downtimeActivities[a]+' and apply its mechanical effects once.','Resolve'))return;
    const result=check(await db.rpc('resolve_downtime_request',{p_campaign:cid(),p_id:request.id,p_roll:roll==='Critical'?6:roll?Number(roll):null,p_critical:roll==='Critical',p_options:opts}));
@@ -620,13 +673,13 @@ function ventureGMNotes(body){
  return [cleanClockGuidance(body.gm_notes||''),body.actions?'Suggested approaches: '+body.actions:'',body.days?'Suggested duration: '+body.days:'',body.risk?'Possible complications: '+body.risk:'',body.kind?'Original venture type: '+(body.kind==='contract'?'Cred venture'+(body.tier?' (tier '+body.tier+')':''):'Story venture')+' (reference only)':''].filter(Boolean).join('\n\n');
 }
 function ventureConsequenceRows(clock,size){
- const items=[...(clock.cred?[{id:'cred',text:'Cred award · '+clock.cred+' Cred per contributor'}]:[]),...(clock.asset?[{id:'asset',text:'Equipment / asset award · '+clock.asset}]:[]),...(clock.achievement?[{id:'achievement',text:'Personal achievement award · '+clock.achievement}]:[]),...(clock.effects||[]).map((e,i)=>({id:'effect:'+i,text:'Linked clock shift · '+(e.title||e.target)+' '+signedResolution(e.delta)}))];
+ const items=[...(clock.cred?[{id:'cred',text:'Cred award · '+clock.cred+' Cred per contributor'}]:[]),...(clock.asset?[{id:'asset',text:'Equipment / asset award · '+clock.asset}]:[]),...(clock.achievement?[{id:'achievement',text:'Personal achievement award · '+clock.achievement}]:[]),...(clock.awards||[]).map(a=>({id:a.id,text:directAwardLabel(a)})),...(clock.effects||[]).map((e,i)=>({id:'effect:'+i,text:'Linked clock shift · '+(e.title||e.target)+' '+signedResolution(e.delta)}))];
  return (items.length?items:[{id:'complete',text:'Complete the objective'}]).map(item=>({...item,at:size,direction:'up',share:true}));
 }
 function ventureEditorModel(body){
  const clock=body.clock||{scope:'downtime',size:4,cred:0,asset:'',achievement:'',effects:[]},reward={cred:Number(clock.cred||0),asset:clock.asset||'',achievement:clock.achievement||''};
  return {title:body.title,description:body.description,min:0,max:clock.size,published:clock.published!==false,programmedShifts:(clock.programmedShifts??ventureProgramRows(body,clock.scope)).filter(x=>x.action!=='activate'),
- rules:[{id:'complete',at:clock.size,direction:'up',text:'Complete the objective',share:true,reward,effects:(clock.effects||[]).map(e=>({target:'personal:'+e.target,delta:e.delta,title:e.title||''}))}],
+ rules:[{id:'complete',at:clock.size,direction:'up',text:'Complete the objective',share:true,reward,awards:structuredClone(clock.awards||[]),effects:(clock.effects||[]).map(e=>({target:'personal:'+e.target,delta:e.delta,title:e.title||''}))}],
  details:{scope:clock.scope,audience:body.audience||'all',scenes:[...(body.scenes||[])],condition:body.condition||'',condition_scene:body.condition_scene||'',hub:body.hub||''}}
 }
 function ventureEligibilityEditor(section,model){
@@ -661,16 +714,16 @@ function ventureEditCard(record,slots,active,refresh){
  const {d,body}=executionDialog(cfg.title);d.classList.add('tracker-editor');body.dataset.mode='edit';
  const linkTargets=[...new Map([...(pack.personalClocks||[]).filter(t=>cfg.details.audience==='all'||t.sheet===cfg.details.audience).map(t=>({key:'personal:'+t.id,title:t.title})),...cfg.rules[0].effects.map(e=>({key:e.target,title:(pack.personalClocks||[]).find(t=>'personal:'+t.id===e.target)?.title||e.title||e.target}))].map(t=>[t.key,t])).values()];
  const spec={key:'venture:'+record.id,group:'Ventures',min:0,max:cfg.max,linkTargets},snapshot=record.offer?.body||(cfg.details.scope==='campaign'?record.latest?.body:null)||{},fired={complete:snapshot.clock_completed||snapshot.clock_rewards_granted?1:0};
- const comparable=x=>JSON.stringify({title:x.title.trim(),description:x.description.trim(),programmedShifts:x.programmedShifts.map(p=>({...p,reference:String(p.reference||'').trim(),reason:String(p.reason||'').trim()})),details:{scope:x.details.scope,audience:x.details.audience,scenes:[...x.details.scenes].sort(),condition:x.details.condition,condition_scene:x.details.condition_scene,hub:x.details.hub},reward:x.rules[0].reward,effects:x.rules[0].effects.map(e=>({target:e.target,delta:e.delta}))});
+ const comparable=x=>JSON.stringify({title:x.title.trim(),description:x.description.trim(),programmedShifts:x.programmedShifts.map(p=>({...p,reference:String(p.reference||'').trim(),reason:String(p.reason||'').trim()})),details:{scope:x.details.scope,audience:x.details.audience,scenes:[...x.details.scenes].sort(),condition:x.details.condition,condition_scene:x.details.condition_scene,hub:x.details.hub},reward:x.rules[0].reward,awards:x.rules[0].awards,effects:x.rules[0].effects.map(e=>({target:e.target,delta:e.delta}))});
  function validate(value){
   if(!value.title||!value.description)throw Error('Title and description are required');
   if(hasHistory&&value.details.scope!==cfg.details.scope)throw Error('Repeatability cannot change after a venture has been offered');
   if(value.details.condition&&value.details.scenes.length&&!value.details.condition_scene)throw Error('Assign the scene where the condition can be fulfilled');
   const reward=value.rules[0].reward;if(!Number.isInteger(reward.cred)||reward.cred<0||reward.cred>10)throw Error('Cred per contributor must be a whole number between 0 and 10');
-  return value
+  validateDirectAwards(value.rules[0].awards);return value
  }
  function toBody(value,revert){
-  const rule=value.rules[0],{scope,...details}=value.details,clock={...old.clock,scope,size:cfg.max,published:cfg.published,cred:rule.reward.cred,asset:rule.reward.asset,achievement:rule.reward.achievement,effects:rule.effects.map(e=>({target:e.target.slice(9),delta:e.delta,title:linkTargets.find(t=>t.key===e.target)?.title||e.title||e.target.slice(9)}))};
+  const rule=value.rules[0],{scope,...details}=value.details,clock={...old.clock,scope,size:cfg.max,published:cfg.published,cred:rule.reward.cred,asset:rule.reward.asset,achievement:rule.reward.achievement,awards:rule.awards||[],effects:rule.effects.map(e=>({target:e.target.slice(9),delta:e.delta,title:linkTargets.find(t=>t.key===e.target)?.title||e.title||e.target.slice(9)}))};
   if(revert){if(original.clock?.programmedShifts===undefined||scope!==initial.details.scope)delete clock.programmedShifts;else clock.programmedShifts=value.programmedShifts}
   else if(scope!==cfg.details.scope&&JSON.stringify(value.programmedShifts)===JSON.stringify(ventureProgramRows(old,scope)))delete clock.programmedShifts;
   else if(old.clock?.programmedShifts!==undefined||JSON.stringify(value.programmedShifts)!==JSON.stringify(cfg.programmedShifts))clock.programmedShifts=value.programmedShifts;
@@ -804,7 +857,7 @@ function trackerCardContent(card,body,rules=null,fired={}){
  const header=E('div');header.className='scene-card-header';header.append(trackerGraphic(body));
  const copy=E('div');copy.className='scene-card-copy';const title=E('strong',body.title);title.className='content-view-title';const desc=E('div',body.description||body.text||trackerDescription(body.key||'campaign',body.title));desc.className='content-view-text';copy.append(title,desc);if(body.audienceName)copy.append(E('p','Personal quest · '+body.audienceName));if(body.progressNotes)copy.append(E('p',body.progressNotes));header.append(copy);card.append(header);trackerShiftSection(card,body,!!rules);
  const consequences=[...(rules?rules.map(r=>({...r,count:fired[r.id]||0})):(body.consequences||[])),...(body.manualConsequences||[]).map(x=>({...x,manual:true,count:1}))];
- if(consequences.length){const list=E('div');list.className='tracker-consequences';list.append(E('strong','Consequences'));for(const c of consequences){const active=!!c.count,line=E('div');line.className=c.manual?'tracker-threshold tracker-manual-record':active?'tracker-consequence':'tracker-threshold';line.dataset.triggered=String(active);const prefix=c.manual?'Manual progress record · ':active?'Triggered: ':c.direction==='down'?'At ≤ '+c.at+': ':'At ≥ '+c.at+': ';line.textContent=c.manual?manualConsequenceText(c):(rules?prefix:'')+c.text+(c.count>1?' (×'+c.count+')':'')+(rules&&!c.share?' · GM only':'');if(rules&&!c.manual&&c.effects?.length){for(const effect of c.effects){const name=body.linkTargets?.find(t=>t.key===effect.target)?.title||effect.target;line.append(E('div','↳ '+name+' '+(effect.action==='activate'?'Activate':signedResolution(effect.delta))+(effect.unfinished?' (while unfinished)':'')))}}list.append(line)}card.append(list)}
+ if(consequences.length){const list=E('div');list.className='tracker-consequences';list.append(E('strong','Consequences'));for(const c of consequences){const active=!!c.count,line=E('div');line.className=c.manual?'tracker-threshold tracker-manual-record':active?'tracker-consequence':'tracker-threshold';line.dataset.triggered=String(active);const prefix=c.manual?'Manual progress record · ':active?'Triggered: ':c.direction==='down'?'At ≤ '+c.at+': ':'At ≥ '+c.at+': ';line.textContent=c.manual?manualConsequenceText(c):(rules?prefix:'')+c.text+(c.count>1?' (×'+c.count+')':'')+(rules&&!c.share?' · GM only':'');if(rules&&!c.manual&&c.awards?.length)for(const award of c.awards)line.append(E('small',directAwardLabel(award)));if(rules&&!c.manual&&c.effects?.length){for(const effect of c.effects){const name=body.linkTargets?.find(t=>t.key===effect.target)?.title||effect.target;line.append(E('div','↳ '+name+' '+(effect.action==='activate'?'Activate':signedResolution(effect.delta))+(effect.unfinished?' (while unfinished)':'')))}}list.append(line)}card.append(list)}
 }
 function newTrackerCard(key){const card=E('article');card.className='journal-card tracker-card';card.dataset.trackerId=key;card.dataset.mode='view';return card}
 function renderPlayerTrackers(panel,reveals,sheets=[],factionPanel=null){
@@ -829,7 +882,7 @@ async function saveTrackerConfig(spec,config){
  if(spec.group==='Personal quests'&&!spec.ready)throw Error('Private tracker publishing is not installed yet');validateTracker(config);await put('gm_records',trackerConfigKey(spec.key),config);if(spec.key.startsWith('scene:')){const id='clock:'+spec.key.slice(6),old=await get('reveals',id);if(old&&!config.published)await removeReveal(id);else if(old&&config.published)await put('reveals',id,{...old,title:config.title,description:config.description},{recipient:null})}refreshStrategyTrackers()
 }
 function trackerConsequenceEditor(parent,spec,config,fired={},options={}){
- const list=E('div');parent.append(list);let rules=(config.rules||[]).map(x=>({...x,...(x.reward?{reward:{...x.reward}}:{}),effects:(x.effects||[]).map(e=>({...e}))}));
+ const list=E('div');parent.append(list);let rules=(config.rules||[]).map(x=>({...x,...(x.reward?{reward:{...x.reward}}:{}),effects:(x.effects||[]).map(e=>({...e})),awards:structuredClone(x.awards||[])}));
  function draw(){list.replaceChildren();for(const rule of rules){
   const card=E('div');card.className='tracker-rule';const line=E('div');line.className='tracker-rule-fields';card.append(line);
   const threshold=I(line,'Threshold','number',String(rule.at));threshold.min=spec.min;threshold.max=spec.max;threshold.oninput=()=>rule.at=Number(threshold.value);
@@ -842,10 +895,11 @@ function trackerConsequenceEditor(parent,spec,config,fired={},options={}){
    for(const effect of rule.effects){const effectRow=E('div');effectRow.className='tracker-rule-fields';const target=dropdown(effectRow,options.effectLabel||'Automatically shift',spec.linkTargets.map(t=>t.key));for(const o of target.options)o.textContent=spec.linkTargets.find(t=>t.key===o.value)?.title||o.value;target.value=effect.target;const campaign=spec.group==='Campaign clocks'||spec.strategic,personal=spec.group==='Personal quests'&&!spec.strategic;const delta=dropdown(effectRow,'Change',[]);const label=E('label',' Only while unfinished'),gate=E('input');gate.type='checkbox';gate.checked=!!effect.unfinished;gate.onchange=()=>effect.unfinished=gate.checked;label.prepend(gate);if(options.allowUnfinished!==false)effectRow.append(label);function effectOptions(){const relationship=effect.target.startsWith('relationship:'),choices=options.effectChoices||(relationship?[-2,-1,1,2]:campaign||personal?[-3,-2,-1,1,2,3,5,'activate']:[-3,-2,-1,1,2,3,5]);delta.replaceChildren(...choices.map(v=>{const o=E('option',v==='activate'?'Activate':signedResolution(v));o.value=String(v);return o}));let selected=effect.action==='activate'?'activate':String(effect.delta);if(!choices.map(String).includes(selected)){selected='1';delete effect.action;effect.delta=1}delta.value=selected;label.hidden=relationship;if(relationship){delete effect.unfinished;gate.checked=false}}target.onchange=()=>{effect.target=target.value;effectOptions()};delta.onchange=()=>{if(delta.value==='activate'){effect.action='activate';delete effect.delta}else{delete effect.action;effect.delta=Number(delta.value)}};effectOptions();effectRow.append(iconButton('Remove linked shift','close',()=>{rule.effects=rule.effects.filter(e=>e!==effect);draw()}));card.append(effectRow)}
    
   }
+  if(/^(scene|campaign|personal|venture):/.test(spec.key))directAwardEditor(card,rule,spec,draw);
   if(fired[rule.id])card.append(E('small','Triggered '+fired[rule.id]+' time(s)'));
   list.append(card)
  }}
- draw();return ()=>rules
+ draw();if(!options.fixed)parent.append(B('Add consequence',()=>{rules.push({id:crypto.randomUUID(),at:spec.max,direction:'up',text:'',share:true,effects:[],awards:[]});draw()}));return ()=>rules
 }
 // Prepared activation and shift editor uses the same sections as the read-only clock card.
 function trackerProgramEditor(parent,items,options={}){
@@ -1760,7 +1814,7 @@ function journalLibrary(panel,isGM,kind='journal'){
  let needsDraw=true;panel.setJournalEntries=x=>{entries=x;needsDraw=true;if(!panel.hidden){draw();needsDraw=false}};panel.onNavVisible=()=>{if(needsDraw){draw();needsDraw=false}};
  panel.openJournalEntry=id=>{sceneFilter='';if(sceneSelect)sceneSelect.value='All';search.value='';category.value='All';if(release)release.value='All';draw();const card=[...list.querySelectorAll('[data-journal-id]')].find(x=>x.dataset.journalId===id||x.dataset.npcId===id);if(card){card.scrollIntoView({block:'start',behavior:'smooth'});card.focus({preventScroll:true})}};return panel
 }
-function journalPlayerEntries(reveals,known,sheets,relationships=null){const map=new Map();for(const x of reveals){const b=withIllustrationDetails(x.body);if(b.kind==='adventure-scene-start'||b.kind==='tracker'||b.kind==='npc-link'||b.kind==='clock'||b.kind==='task'||b.kind==='crawl'||b.kind==='scene'||b.kind==='episode'||x.id.startsWith('clock:'))continue;const npc=b.npcId||b.portraitId,cat=journalCategory(b),id=cat==='Characters'&&npc?'npc:'+String(npc).toUpperCase():b.illustrationId?'art:'+b.illustrationId:b.kind==='plot'&&b.plotRef?'plot:'+b.plotRef:x.id;const old=map.get(id);if(old&&old.canonical&&b.kind!=='npc-profile')continue;if(old&&(b.illustrationId||b.kind==='plot')&&(old.updatedAt||'')>(b.updatedAt||''))continue;map.set(id,{id,category:cat,title:b.title||id,text:cat==='Characters'?visibleCharacterDescription(b):b.text||'',summary:b.summary||'',npcId:npc?String(npc).toUpperCase():null,portraitId:b.portraitId||(cat==='Characters'?npc:null),illustrationId:b.illustrationId,locationProfile:b.locationProfile,updatedAt:b.updatedAt,canonical:b.kind==='npc-profile',released:true,...(cat==='Characters'&&relationships!==null?{relationship:relationshipValue(relationships,npc)}:{})})}for(const k of known||[])map.set(knowledgeCardKey(k),{id:knowledgeCardKey(k),category:'Plots & Rumours',title:k.title,text:k.description,knowledge:k,meta:'Known by '+(sheets.find(s=>s.id===k.sheet_id)?.body.name||k.sheet_id),released:true});return [...map.values()]}
+function journalPlayerEntries(reveals,known,sheets,relationships=null){const map=new Map();for(const sheet of sheets||[])for(const info of sheet.body?.personal_information||[])map.set('info:'+sheet.id+':'+info.ref,{id:'info:'+sheet.id+':'+info.ref,category:'Plots & Rumours',title:info.title,text:info.text,released:true});for(const x of reveals){const b=withIllustrationDetails(x.body);if(b.kind==='adventure-scene-start'||b.kind==='tracker'||b.kind==='npc-link'||b.kind==='clock'||b.kind==='task'||b.kind==='crawl'||b.kind==='scene'||b.kind==='episode'||x.id.startsWith('clock:'))continue;const npc=b.npcId||b.portraitId,cat=journalCategory(b),id=cat==='Characters'&&npc?'npc:'+String(npc).toUpperCase():b.illustrationId?'art:'+b.illustrationId:b.kind==='plot'&&b.plotRef?'plot:'+b.plotRef:x.id;const old=map.get(id);if(old&&old.canonical&&b.kind!=='npc-profile')continue;if(old&&(b.illustrationId||b.kind==='plot')&&(old.updatedAt||'')>(b.updatedAt||''))continue;map.set(id,{id,category:cat,title:b.title||id,text:cat==='Characters'?visibleCharacterDescription(b):b.text||'',summary:b.summary||'',npcId:npc?String(npc).toUpperCase():null,portraitId:b.portraitId||(cat==='Characters'?npc:null),illustrationId:b.illustrationId,locationProfile:b.locationProfile,updatedAt:b.updatedAt,canonical:b.kind==='npc-profile',released:true,...(cat==='Characters'&&relationships!==null?{relationship:relationshipValue(relationships,npc)}:{})})}for(const k of known||[])map.set(knowledgeCardKey(k),{id:knowledgeCardKey(k),category:'Plots & Rumours',title:k.title,text:k.description,knowledge:k,meta:'Known by '+(sheets.find(s=>s.id===k.sheet_id)?.body.name||k.sheet_id),released:true});return [...map.values()]}
 function journalNpcMaterial(n){
  const key=npcProfileId(n.id);
  return {id:n.id,dataKey:'npcId',className:'scene-character-card',title:n.title,original:{title:n.title,text:npcPrepared(n)},art:()=>npcPortrait(npcArtId(n),n.title,'compact'),privateKey:'note:material:'+key,prepared:[n.gm,n.role].filter(Boolean).join('\n\n'),draftKey:'draft:'+key,public:v=>publicNpc(n,v),normalize:v=>normalizeNpc(n,v),isPublished:()=>get('reveals',key),update:v=>put('reveals',key,releaseStamp(v),{recipient:null}),sceneOnly:true}
@@ -1884,7 +1938,7 @@ async function gmCharacterSheets(token=epoch){
   const signature=JSON.stringify([rows,st?.day,assigned]);if(signature===last)return;last=signature;controllers=[];sheets.replaceChildren(E('h2','Character sheets'));
   for(const pc of pack.characters||[]){
    const record=byId.get(pc.id);if(!record)continue;
-   const box=sheetView(sheets,record.body,characterAssignmentsFor(record,assigned)),picker=conceptPicker(box.sheetActions,pc,record,record.body,st);
+   const box=sheetView(sheets,record.body,{...characterAssignmentsFor(record,assigned),assetRefresh:()=>syncCreation(true)}),picker=conceptPicker(box.sheetActions,pc,record,record.body,st);
    const edit=iconButton('Edit '+record.body.name,'edit',()=>editCharacterSheet(record,true,syncCreation));
    const update=(row,state)=>{picker?.update(row,state);if(row){if(edit.parentNode!==box.sheetActions)box.sheetActions.append(edit)}else edit.remove()};
    update(record,st);controllers.push({id:pc.id,update});
@@ -1960,7 +2014,7 @@ async function player(){
  const fetchSheets=()=>once('sheets',async()=>{const [rows,freshAssignments]=await Promise.all([table('character_sheets').select('id,owner_id,body').eq('campaign_id',cid()).then(check),navGroup==='characters'?loadCharacterAssignments(false):Promise.resolve(null)]);if(token!==epoch)return;if(rows.some(r=>templateDescriptions[r.id]&&!playerCreationComplete(r))){await home();return}if(freshAssignments)sheetAssignments=freshAssignments;const signature=JSON.stringify([rows,sheetAssignments]);if(signature!==lastSheets){lastSheets=signature;sheets=rows;renderSheets();if(trackers)renderPlayerTrackers(trackers,reveals,sheets,factionCards);renderCollections()}});
  const fetchKnowledge=()=>once('knowledge',async()=>{const rows=check(await table('investigation_knowledge').select('id,sheet_id,title,description,kind,day,document_style').eq('campaign_id',cid()).order('day'));if(token!==epoch)return;const signature=JSON.stringify(rows);if(signature!==lastKnowledge){lastKnowledge=signature;known=rows;renderCollections()}});
  registerNavGroup('strategy',async()=>{trackers=S('Clocks');factionCards=S('Factions');plots=journalLibrary(S('Plots & Rumours'),false,'plots');if(receivedReveals){renderPlayerTrackers(trackers,reveals,sheets,factionCards);renderCollections()}await Promise.all([fetchReveals(),fetchSheets(),fetchKnowledge()])});
- registerNavGroup('journal',async()=>{roster=journalLibrary(S('Compendium'),false);renderCollections();await fetchReveals()});
+ registerNavGroup('journal',async()=>{roster=journalLibrary(S('Compendium'),false);renderCollections();await Promise.all([fetchReveals(),fetchSheets()])});
  registerNavGroup('characters',async()=>{c=S('Your character sheets');if(lastSheets!==undefined)renderSheets();await fetchSheets()});
  registerNavGroup('ship',()=>crewPanel(false));registerNavGroup('port',async()=>{await Promise.all([downtimePanel(false),venturePanel(false)])});
  async function refresh(){const work=[fetchReveals(),fetchRelationships()];if(navGroup==='characters'||navGroup==='strategy')work.push(fetchSheets());if(navGroup==='strategy')work.push(fetchKnowledge());if(navGroup==='port'&&venturePanelRefresh)work.push(venturePanelRefresh());await Promise.all(work);if(token===epoch)status.textContent='Synced '+new Date().toLocaleTimeString()}

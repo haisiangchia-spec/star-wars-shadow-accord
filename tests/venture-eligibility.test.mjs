@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
+import {validateDirectAwards} from '../trackers.mjs';
 const html=fs.readFileSync(new URL('../cloud.html',import.meta.url),'utf8');
 const code=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].at(-1)[1];
 const pack={episodes:[{id:'E01',title:'Adelphi',scenes:[{id:'E01-S01',title:'Briefing'},{id:'E01-S07',title:'Downtime'}]},{id:'E02',title:'Mos Espa',scenes:[{id:'E02-S06',title:'Downtime'}]}],personalClocks:[{id:'PC01-X',title:'Evidence',sheet:'PC01'}]};
@@ -12,12 +13,14 @@ const dropdown=(p,l,v)=>{let s=E('select');s.options=v.map(x=>({value:String(x),
 const iconButton=(l,_,fn)=>{let b=E('button',l);b.click=fn;return b};
 const draftSwitch=(p,l,v)=>{let i=E('input',l);i.checked=v;p.append(i);return i};
 const signedResolution=v=>v>0?'+'+v:String(v),ventureAudience=a=>a,ventureSceneName=a=>a,cleanClockGuidance=x=>x;
+const B=(t,f)=>{const b=E('button',t);b.click=f;return b};
+const helpers=code.slice(code.indexOf('const assetCategories='),code.indexOf('function sheetView('));
 const named=code.slice(code.indexOf('function ventureProgramRows('),code.indexOf('function recordVentureProgress('));const shared=code.slice(code.indexOf('function trackerConsequenceEditor('),code.indexOf('async function confirmTrackerSave('));
 let dialog, saved, errors=[];const executionDialog=()=>{dialog=E('dialog');const body=E('body');dialog.append(body);return {d:dialog,body}};
 const db={rpc:async(_,args)=>{saved=args.p_body;return{data:null}}},cid=()=> 'qa',check=r=>r.data,publicationConfirm=async()=>true,refreshExecutionViews=()=>{};
 const sample={title:'Example contract',description:'Recover cargo',kind:'contract',tier:2,days:'One day',risk:'Tier 2',actions:'Rig to recover',gm_notes:'**Rig** — recover salvage.',hub:'Adelphi',audience:'all',scenes:['E01-S07'],condition:'Meet supplier',condition_scene:'E01-S01',clock:{scope:'downtime',size:4,published:true,cred:2,asset:'Spare parts',achievement:'Trusted broker',effects:[{target:'PC01-X',delta:1,title:'Evidence'}]}};
-const fn=new Function('E','I','T','dropdown','iconButton','draftSwitch','signedResolution','ventureAudience','ventureSceneName','cleanClockGuidance','pack','executionDialog','db','cid','check','publicationConfirm','refreshExecutionViews',named+'\n'+shared+'\nreturn {ventureEditCard,ventureGMNotes,ventureConsequenceRows,ventureEligibilityRows}');
-const f=fn(E,I,T,dropdown,iconButton,draftSwitch,signedResolution,ventureAudience,ventureSceneName,cleanClockGuidance,pack,executionDialog,db,cid,check,publicationConfirm,refreshExecutionViews);
+const fn=new Function('validateDirectAwards','B','E','I','T','dropdown','iconButton','draftSwitch','signedResolution','ventureAudience','ventureSceneName','cleanClockGuidance','pack','executionDialog','db','cid','check','publicationConfirm','refreshExecutionViews',helpers+'\n'+named+'\n'+shared+'\nreturn {ventureEditCard,ventureGMNotes,ventureConsequenceRows,ventureEligibilityRows}');
+const f=fn(validateDirectAwards,B,E,I,T,dropdown,iconButton,draftSwitch,signedResolution,ventureAudience,ventureSceneName,cleanClockGuidance,pack,executionDialog,db,cid,check,publicationConfirm,refreshExecutionViews);
 const flat=x=>[x,...x.children.flatMap(flat)], label=(nodes,name)=>nodes.find(x=>x.tag==='label'&&x.textContent===name)?.children[0];
 f.ventureEditCard({id:'test',body:sample,original:structuredClone(sample)},[],false,()=>{});
 let nodes=flat(dialog), labels=nodes.map(x=>x.textContent);for(const val of ['Eligibility & programmed shifts','Eligible during downtime','Eligible once condition is fulfilled','Eligible characters','Repeatable','Automatic Cred award · per contributor','Automatic equipment / asset award','Automatic linked clock shift'])assert(labels.includes(val)||nodes.some(x=>x['aria-label']===val),val);

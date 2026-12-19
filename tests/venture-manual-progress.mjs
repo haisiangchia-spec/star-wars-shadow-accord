@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 const require=createRequire(import.meta.url),{chromium}=require('playwright');
 const html=await readFile(process.argv[2]||'cloud.html','utf8');
 const cut=(a,b)=>{const x=html.indexOf(a),y=html.indexOf(b,x);assert(x>=0&&y>x);return html.slice(x,y)};
-const code=[cut('function ventureProgramRows','function ventureAttemptControls'),cut('function manualShiftText','function trackerShiftSection'),cut('function trackerConsequenceEditor','async function confirmTrackerSave'),cut('async function recordTrackerShift','async function strategyTrackers')].join('\n');
+const code=[cut('const assetCategories=','function sheetView('),cut('function ventureProgramRows','function ventureAttemptControls'),cut('function manualShiftText','function trackerShiftSection'),cut('function trackerConsequenceEditor','async function confirmTrackerSave'),cut('async function recordTrackerShift','async function strategyTrackers')].join('\n');
 const fixture=`
 const E=(tag,text='')=>{const e=document.createElement(tag);e.textContent=text;return e};
 const I=(p,label,type='text',value='')=>{const l=E('label',label),i=E('input');i.type=type;i.value=value;l.append(i);p.append(l);return i};
@@ -14,6 +14,7 @@ const B=(t,f)=>{const b=E('button',t);b.onclick=f;return b};
 const iconButton=(label,key,f)=>{const b=B('×',f);b.className='icon-btn';b.setAttribute('aria-label',label);return b};
 const draftSwitch=(p,label,checked)=>{const c=I(p,label,'checkbox');c.checked=checked;return c};
 const executionDialog=title=>{const d=E('dialog'),body=E('div');d.className='execution-dialog';d.setAttribute('aria-label',title);d.append(body);document.body.append(d);d.showModal();d.addEventListener('close',()=>d.remove());return {d,body}};
+const validateDirectAwards=()=>{};
 const signedResolution=n=>n>0?'+'+n:String(n);
 const collapsible=(p,title,children,open=false)=>{const d=E('details');d.open=open;d.append(E('summary',title),...children);p.append(d);return d};
 const ventureAudience=(id,slots)=>id==='all'?'All characters':slots.find(s=>s.id===id)?.name||id;
