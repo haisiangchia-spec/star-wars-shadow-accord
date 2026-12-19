@@ -165,6 +165,7 @@ try{
    assert.equal(await page.locator('.story-guide > .episode-clock-section').count(),1);
    assert.equal(await page.locator('.story-guide > .shared-scene + .episode-clock-section').count(),1);
    assert.equal(await page.locator('.story-guide + details > summary').innerText(),'Episode resolution');
+   assert(await page.locator('.story-guide + details').evaluate(d=>d.open),'Episode resolution with consequences should open by default');
    assert.equal(await page.locator('.story-guide + details').getByText('Record before moving on',{exact:true}).count(),0);
    assert.equal(await page.locator('summary').filter({hasText:/^Episode downtime$/}).count(),0);
    assert.equal(await page.locator('.story-guide + details').getByText(/Next prepared episode|Read next episode narrative|Episode resolution and conditional consequences|Post-adventure downtime/).count(),0);
@@ -309,7 +310,7 @@ try{
      assert((await page.evaluate(()=>window.qaJournal())).some(x=>x.id==='art:sh05'&&x.category==='Equipment'));
      assert.equal(await material.getByRole('button',{name:'Plots & Rumours',exact:true}).count(),0);
      const sceneResolution=page.locator('.story-guide details').filter({has:page.locator('summary').getByText('Scene resolution',{exact:true})});
-     await sceneResolution.locator('summary').click();
+     assert(await sceneResolution.evaluate(d=>d.open),'Scene resolution with content should open by default');
      await sceneResolution.getByRole('button',{name:'Port chatter',exact:true}).waitFor();
      const consequences=sceneResolution.locator('.resolution-consequences');
      const venturesCategory=consequences.locator('.resolution-venture-category');
@@ -457,7 +458,7 @@ try{
      const tower=module.locator('.module-chapter').nth(2);
      assert.equal(await tower.locator('.publication-clocks').getByText('Clock guidance',{exact:true}).count(),0);
      const towerResolution=tower.locator('details').filter({has:page.locator('summary').getByText('Scene resolution',{exact:true})});
-     await towerResolution.locator('summary').click();
+     assert(await towerResolution.evaluate(d=>d.open),'Module scene resolution should open by default');
      await towerResolution.locator('[data-resolution-id="E01-S03:rule:0"]').waitFor();
      assert.equal(await towerResolution.getByRole('button',{name:/Relationship consequence|Episode clock consequence/}).count(),0);
      assert.equal(await towerResolution.getByRole('heading',{name:'Ventures',exact:true}).count(),0);
@@ -664,7 +665,7 @@ try{
      await page.locator('.scene-nav select').selectOption('2');
      const sceneDowntime=page.locator('.story-guide + details');
      assert.equal(await sceneDowntime.locator('summary').innerText(),'Episode resolution');
-     if(!await sceneDowntime.evaluate(d=>d.open))await sceneDowntime.locator('summary').click();
+     assert(await sceneDowntime.evaluate(d=>d.open),'Episode resolution with downtime should open by default');
      const activate=sceneDowntime.getByRole('button',{name:'Activate ventures',exact:true});await activate.waitFor({state:'visible'});await activate.click();await chooseConfirmation('Activate');
      await sceneDowntime.getByRole('button',{name:'Ventures activated ✓'}).waitFor({state:'visible'});assert(await sceneDowntime.getByRole('button',{name:'Ventures activated ✓'}).isDisabled());
      await page.getByRole('button',{name:'Ventures',exact:true}).first().click();
