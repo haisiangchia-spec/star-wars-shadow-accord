@@ -252,8 +252,8 @@ function trackerGraphic(body){
 function trackerShiftSection(card,body,gm){
  const history=body.shifts||[],planned=gm?(body.plannedShifts||[]):[];if(!gm&&!history.length)return;
  const list=E('div');list.className='tracker-consequences tracker-shifts';list.append(E('strong','Shifts'));
- const recorded=x=>{const line=E('div');line.className='tracker-consequence';line.textContent=(x.activated?'Activated'+(x.delta?' · '+signedResolution(x.delta):''):x.delta?signedResolution(x.delta):'Activated')+' · '+x.reference+' — '+x.reason;list.append(line)};
- const prepared=x=>{if(x.applied)return;const line=E('div');line.className='tracker-threshold';line.textContent=(x.action==='activate'?(body.active?'Activation opportunity (active)':'Activate'):signedResolution(x.delta))+' · '+x.reference+' — '+x.reason+(x.unfinished?' (while unfinished)':'')+(x.preActivation?' (may advance while dormant)':'');list.append(line)};
+ const recorded=x=>{const line=E('div');line.className='tracker-consequence';line.textContent=(x.manual?'Manual · ':'Recorded · ')+(x.activated?'Activated'+(x.delta?' · '+signedResolution(x.delta):''):x.delta?signedResolution(x.delta):'Activated')+' · '+x.reference+' — '+x.reason;list.append(line)};
+ const prepared=x=>{if(x.applied)return;const line=E('div');line.className='tracker-threshold';line.textContent='Programmed · '+(x.action==='activate'?(body.active?'Activation opportunity (active)':'Activate'):signedResolution(x.delta))+' · '+x.reference+' — '+x.reason+(x.unfinished?' (while unfinished)':'')+(x.preActivation?' (may advance while dormant)':'');list.append(line)};
  history.filter(x=>x.activated||!x.delta).forEach(recorded);
  planned.filter(x=>x.action==='activate').forEach(prepared);
  if(gm&&body.min>=0&&!body.omitCoverage){const coverage=trackerShiftCoverage(body,planned);if(coverage.shortfall){const notice=E('div','Short by '+coverage.shortfall+' · '+coverage.remaining+' prepared positive ticks remaining');notice.className='tracker-coverage-gap';list.append(notice)}else list.append(E('div','Prepared shifts can reach full capacity.'))}
@@ -264,8 +264,8 @@ function trackerShiftSection(card,body,gm){
 function trackerCardContent(card,body,rules=null,fired={}){
  const header=E('div');header.className='scene-card-header';header.append(trackerGraphic(body));
  const copy=E('div');copy.className='scene-card-copy';const title=E('strong',body.title);title.className='content-view-title';const desc=E('div',body.description||body.text||trackerDescription(body.key||'campaign',body.title));desc.className='content-view-text';copy.append(title,desc);if(body.audienceName)copy.append(E('p','Personal quest · '+body.audienceName));if(body.progressNotes)copy.append(E('p',body.progressNotes));header.append(copy);card.append(header);trackerShiftSection(card,body,!!rules);
- const consequences=rules?rules.map(r=>({...r,count:fired[r.id]||0})):(body.consequences||[]);
- if(consequences.length){const list=E('div');list.className='tracker-consequences';list.append(E('strong','Consequences'));for(const c of consequences){const active=!!c.count,line=E('div');line.className=active?'tracker-consequence':'tracker-threshold';line.dataset.triggered=String(active);const prefix=active?'Triggered: ':c.direction==='down'?'At ≤ '+c.at+': ':'At ≥ '+c.at+': ';line.textContent=(rules?prefix:'')+c.text+(c.count>1?' (×'+c.count+')':'')+(rules&&!c.share?' · GM only':'');if(rules&&c.effects?.length){for(const effect of c.effects){const name=body.linkTargets?.find(t=>t.key===effect.target)?.title||effect.target;line.append(E('div','↳ '+name+' '+(effect.action==='activate'?'Activate':signedResolution(effect.delta))+(effect.unfinished?' (while unfinished)':'')))}}list.append(line)}card.append(list)}
+ const consequences=[...(rules?rules.map(r=>({...r,count:fired[r.id]||0})):(body.consequences||[])),...(body.manualConsequences||[]).map(x=>({...x,manual:true,count:1}))];
+ if(consequences.length){const list=E('div');list.className='tracker-consequences';list.append(E('strong','Consequences'));for(const c of consequences){const active=!!c.count,line=E('div');line.className=active?'tracker-consequence':'tracker-threshold';line.dataset.triggered=String(active);const prefix=c.manual?'Manual · ':active?'Triggered: ':c.direction==='down'?'At ≤ '+c.at+': ':'At ≥ '+c.at+': ';line.textContent=(rules||c.manual?prefix:'')+c.text+(c.count>1?' (×'+c.count+')':'')+(rules&&!c.share?' · GM only':'');if(false&&rules&&c.effects?.length){for(const effect of c.effects){const name=body.linkTargets?.find(t=>t.key===effect.target)?.title||effect.target;line.append(E('div','↳ '+name+' '+(effect.action==='activate'?'Activate':signedResolution(effect.delta))+(effect.unfinished?' (while unfinished)':'')))}}list.append(line)}card.append(list)}
 }
 function newTrackerCard(key){const card=E('article');card.className='journal-card tracker-card';card.dataset.trackerId=key;card.dataset.mode='view';return card}
 function renderPlayerTrackers(panel,reveals,sheets=[],factionPanel=null){
@@ -416,7 +416,7 @@ async function strategyTrackers(){
  let specs=[],generation=0;
  function drawCards(grid,items,empty){grid.replaceChildren();for(const spec of items){
   const cfg=trackerConfig(spec,spec.config),state=spec.state||{},card=newTrackerCard(spec.key);
-  trackerCardContent(card,{...spec,...cfg,plannedShifts:spec.plannedShifts,shifts:spec.shifts},cfg.rules,state.fired||{});
+  trackerCardContent(card,{...spec,...cfg,plannedShifts:spec.plannedShifts,shifts:spec.shifts,manualConsequences:spec.manualConsequences||[]},cfg.rules,state.fired||{});
   const actions=E('div');actions.className='publication-actions';card.append(actions);
   const personal=spec.group==='Personal quests',pausable=spec.group==='Campaign clocks'||(personal&&spec.ready);
   clockActivationSwitch(actions,cfg.title,async()=>personal?!!spec.active:pausable?!!spec.active:true,on=>personal&&!spec.strategic?changePersonalActivation(spec,on):changeCampaignActivation(spec,on),!pausable);
