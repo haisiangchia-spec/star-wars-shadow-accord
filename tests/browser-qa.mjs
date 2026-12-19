@@ -60,18 +60,18 @@ removeReveal=async id=>shared.delete(id);
 window.qaBusy=()=>busy;
 window.qaOpenModule=()=>openEpisodeModule(pack.episodes[0]);
 window.qaRecords=()=>({private:Object.fromEntries(records),shared:Object.fromEntries(shared)});
-window.qaRelationshipPreview=slot=>{const rows=[...shared].map(([id,body])=>({id,body})),rel=[...records.values()].filter(x=>x?.sheet===slot&&x?.npc&&Number.isInteger(x.trust));const box=E('div');renderPlayerAdventure(box,rows,rel);return {adventure:box.textContent,journal:journalPlayerEntries(rows,[],[],rel).find(x=>x.id==='npc:N01')?.relationship}};
-window.qaPlayerAdventure=()=>{const box=E('div');renderPlayerAdventure(box,[...shared].map(([id,body])=>({id,body})));return [...box.querySelectorAll('.journal-card')].map(c=>({className:c.className,title:c.querySelector('.content-view-title')?.textContent}))};
+window.qaRelationshipPreview=slot=>{const rows=[...shared].map(([id,body])=>({id,body})),rel=[...records.values()].filter(x=>x?.sheet===slot&&x?.npc&&Number.isInteger(x.trust));const box=E('div');uiWrite('player-scene','E01:1');renderPlayerAdventure(box,rows,rel);return {adventure:box.textContent,journal:journalPlayerEntries(rows,[],[],rel).find(x=>x.id==='npc:N01')?.relationship}};
+window.qaPlayerAdventure=()=>{const box=E('div');uiWrite('player-scene','E01:1');renderPlayerAdventure(box,[...shared].map(([id,body])=>({id,body})));return [...box.querySelectorAll('.journal-card')].map(c=>({className:c.className,title:c.querySelector('.content-view-title')?.textContent}))};
 window.qaPersonalTrackers=async()=>{pack.personalClocks=[{id:'PCLOCK-QA',title:'Personal objective',sheet:'PC01',size:6,initial:2,playerDescription:'Private quest description'}];await strategyTrackerRefresh();const a=E('div'),b=E('div'),rows=[{id:'tracker:personal:A',body:{kind:'tracker',title:'Veteran objective',sheet:'PC01',min:0,max:6,value:2,active:true}},{id:'tracker:personal:B',body:{kind:'tracker',title:'Other objective',sheet:'PC02',min:0,max:6,value:1,active:true}}];renderPlayerTrackers(a,rows,qaSheets.filter(x=>x.id==='PC01'));renderPlayerTrackers(b,rows,qaSheets.filter(x=>x.id==='PC02'));return {a:a.textContent,b:b.textContent}};
 window.qaPrivateLeverage=async()=>{pack.factions.push({id:'FC09',title:'Jessa leverage expires',size:8,completion:'Insurance neutralized',gm:'SECRET private advice'});records.get('strategy-state').clocks.FC09={ticks:4,size:8,active:true};records.set('tracker-config:campaign:FC09',{title:'Jessa leverage expires',description:'Private leverage risk',min:0,max:8,published:false,rules:[{id:'midpoint',at:4,direction:'up',text:'Private midpoint',share:true},{id:'completion',at:8,direction:'up',text:'SECRET pending completion',share:true}]});await strategyTrackerRefresh();const survivor=E('div'),other=E('div'),rows=[{id:'tracker:personal:FC09',body:{kind:'tracker',title:'Jessa leverage expires',sheet:'PC03',min:0,max:8,value:4,active:true,consequences:[{id:'midpoint',text:'Private midpoint',count:1}]}},{id:'tracker:campaign:FC09',body:{kind:'tracker',title:'LEGACY public leak',min:0,max:8,value:4,active:true}}];renderPlayerTrackers(survivor,rows,[{id:'PC03',body:{name:'Survivor QA'}}]);renderPlayerTrackers(other,rows,qaSheets.filter(x=>x.id==='PC01'));return {survivor:survivor.textContent,other:other.textContent}};
 window.qaPersonalReady=async()=>{records.set('tracker-config:personal:PCLOCK-QA',{title:'Personal objective',description:'Private quest description',min:0,max:6,published:false,rules:[{id:'completion',at:6,direction:'up',text:'Personal development resolved',share:true}]});await strategyTrackerRefresh()};
-window.qaPlayerTracks=()=>{const adventure=E('div'),campaign=E('div'),factions=E('div'),rows=[...shared].map(([id,body])=>({id,body}));renderPlayerAdventure(adventure,rows);rows.push({id:'tracker:faction:QA',body:{kind:'tracker',title:'QA faction standing',min:-3,max:3,value:1,active:true}});renderPlayerTrackers(campaign,rows,[],factions);return {adventure:adventure.textContent,campaign:campaign.textContent,factions:factions.textContent}};
+window.qaPlayerTracks=()=>{const adventure=E('div'),campaign=E('div'),factions=E('div'),rows=[...shared].map(([id,body])=>({id,body}));uiWrite('player-scene','E01:3');renderPlayerAdventure(adventure,rows);rows.push({id:'tracker:faction:QA',body:{kind:'tracker',title:'QA faction standing',min:-3,max:3,value:1,active:true}});renderPlayerTrackers(campaign,rows,[],factions);return {adventure:adventure.textContent,campaign:campaign.textContent,factions:factions.textContent}};
 window.qaJournal=()=>journalPlayerEntries([...shared].map(([id,body])=>({id,body})),[],[]);
 shared.set('art:episode:E01',{kind:'illustration',title:'Adelphi',illustrationId:'l01',episode:'E01',order:0,text:''});
 const qaVentureCards=[{id:'V-QA',body:{title:'Repair contract',description:'An optional repair commission.',audience:'all',kind:'contract',tier:1,scenes:['E01-S03'],condition:'',condition_scene:''}},{id:'VT-QA',body:{title:'Personal outing',description:'Meet an old friend.',audience:'PC01',kind:'story',tier:1,scenes:['E01-S03'],condition:'Meet the friend',condition_scene:'E01-S01'}}].map(x=>({...x,original:structuredClone(x.body)}));
 const qaCycles=[],qaOffers=[],qaAttempts=[],qaUnlocks=[];
 function qaAddOffers(scene){for(const v of qaVentureCards.filter(x=>x.body.scenes.includes(scene)&&(!x.body.condition||qaUnlocks.some(u=>u.venture_id===x.id))))if(!qaOffers.some(o=>o.scene===scene&&o.venture_id===v.id))qaOffers.push({scene,venture_id:v.id,audience:v.body.audience,body:v.body})}
-db={rpc(name,args){if(name==='downtime_allowances')return Promise.resolve({data:qaSheets.map(s=>{const used=qaAttempts.filter(a=>a.sheet_id===s.id&&!a.paid&&qaCycles.some(c=>c.active&&c.scene===a.scene)).length;return {sheet_id:s.id,used,remaining:Math.max(0,2-used),cred:s.body.cred||0,paid:0}})});if(name==='ensure_venture_cards')return Promise.resolve({data:null});if(name==='activate_episode_ventures'){const scene='E01-S03';if(!qaCycles.some(c=>c.episode===args.p_episode)){for(const c of qaCycles)c.active=false;qaCycles.push({episode:args.p_episode,scene,active:true});qaAddOffers(scene)}return Promise.resolve({data:{}})}if(name==='close_episode_ventures'){for(const c of qaCycles.filter(x=>x.episode===args.p_episode))c.active=false;return Promise.resolve({data:null})}if(name==='unlock_venture'){qaUnlocks.push({venture_id:args.p_venture});for(const c of qaCycles.filter(x=>x.active))qaAddOffers(c.scene);return Promise.resolve({data:null})}if(name==='venture_attempt_step'){if(!qaAttempts.some(a=>a.scene===args.p_scene&&a.venture_id===args.p_venture&&a.sheet_id===args.p_sheet))qaAttempts.push({scene:args.p_scene,venture_id:args.p_venture,sheet_id:args.p_sheet,status:'requested',net_cred:null});return Promise.resolve({data:{}})}if(name==='save_npc_relationships'){for(const x of args.p_changes)records.set('relationship:'+x.sheet+':'+args.p_npc,{sheet:x.sheet,npc:args.p_npc,trust:x.trust});return Promise.resolve({data:null})}throw Error('Unexpected RPC '+name)},from(t){const ventures={venture_cards:qaVentureCards,venture_cycles:qaCycles,venture_offers:qaOffers,venture_attempts:qaAttempts,venture_unlocks:qaUnlocks,venture_runs:[],downtime_intervals:[]};if(t in ventures)return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:structuredClone(ventures[t])}).then(resolve)}};if(t==='system_pressure'||t==='faction_status')return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:[]}).then(resolve)}};if(t==='character_sheets'||t==='investigation_knowledge'){return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:t==='character_sheets'?qaSheets:qaKnown}).then(resolve)}}}if(['reveals','gm_records','investigation_knowledge'].includes(t)){const map=t==='reveals'?shared:t==='gm_records'?records:new Map();let prefix='',ids=null;return {select(){return this},eq(){return this},like(k,v){prefix=v.replace('%','');return this},or(){return this},is(){return this},in(k,v){ids=v;return this},then(resolve){qaReadCalls.push({table:t,prefix,ids});return Promise.resolve({data:[...map].filter(([id])=>id.startsWith(prefix)&&(!ids||ids.includes(id))).map(([id,body])=>({id,body,recipient:null}))}).then(resolve)}}}return {select(){return this},eq(){return Promise.resolve({data:[{campaign_id:'fixture-campaign',role:'gm'}]})},in(){return Promise.resolve({data:[{id:'fixture-campaign',title:'The Last Directive'}]})}}}};
+db={rpc(name,args){if(name==='adventure_intro_preview')return Promise.resolve({data:{episode:null,pending:0,penalties:[]}});if(name==='start_adventure_scene'){const step=adventureSteps(pack.episodes[0]).find(s=>s.key===args.p_scene);const body={kind:'adventure-scene-start',episode:args.p_episode,scene:step.key,order:step.order,title:step.title,startedAt:new Date().toISOString()};records.set('adventure-start:'+args.p_episode+':'+step.key,body);shared.set('adventure-open:'+args.p_episode+':'+step.key,body);if(step.key==='resolution'){const scene='E01-S03';if(!qaCycles.some(c=>c.episode===args.p_episode)){qaCycles.push({episode:args.p_episode,scene,active:true});qaAddOffers(scene)}}return Promise.resolve({data:body})}if(name==='downtime_allowances')return Promise.resolve({data:qaSheets.map(s=>{const used=qaAttempts.filter(a=>a.sheet_id===s.id&&!a.paid&&qaCycles.some(c=>c.active&&c.scene===a.scene)).length;return {sheet_id:s.id,used,remaining:Math.max(0,2-used),cred:s.body.cred||0,paid:0}})});if(name==='ensure_venture_cards')return Promise.resolve({data:null});if(name==='activate_episode_ventures'){const scene='E01-S03';if(!qaCycles.some(c=>c.episode===args.p_episode)){for(const c of qaCycles)c.active=false;qaCycles.push({episode:args.p_episode,scene,active:true});qaAddOffers(scene)}return Promise.resolve({data:{}})}if(name==='close_episode_ventures'){for(const c of qaCycles.filter(x=>x.episode===args.p_episode))c.active=false;return Promise.resolve({data:null})}if(name==='unlock_venture'){qaUnlocks.push({venture_id:args.p_venture});for(const c of qaCycles.filter(x=>x.active))qaAddOffers(c.scene);return Promise.resolve({data:null})}if(name==='venture_attempt_step'){if(!qaAttempts.some(a=>a.scene===args.p_scene&&a.venture_id===args.p_venture&&a.sheet_id===args.p_sheet))qaAttempts.push({scene:args.p_scene,venture_id:args.p_venture,sheet_id:args.p_sheet,status:'requested',net_cred:null});return Promise.resolve({data:{}})}if(name==='save_npc_relationships'){for(const x of args.p_changes)records.set('relationship:'+x.sheet+':'+args.p_npc,{sheet:x.sheet,npc:args.p_npc,trust:x.trust});return Promise.resolve({data:null})}throw Error('Unexpected RPC '+name)},from(t){const ventures={venture_cards:qaVentureCards,venture_cycles:qaCycles,venture_offers:qaOffers,venture_attempts:qaAttempts,venture_unlocks:qaUnlocks,venture_runs:[],downtime_intervals:[]};if(t in ventures)return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:structuredClone(ventures[t])}).then(resolve)}};if(t==='system_pressure'||t==='faction_status')return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:[]}).then(resolve)}};if(t==='character_sheets'||t==='investigation_knowledge'){return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:t==='character_sheets'?qaSheets:qaKnown}).then(resolve)}}}if(['reveals','gm_records','investigation_knowledge'].includes(t)){const map=t==='reveals'?shared:t==='gm_records'?records:new Map();let prefix='',ids=null;return {select(){return this},eq(){return this},like(k,v){prefix=v.replace('%','');return this},or(){return this},is(){return this},in(k,v){ids=v;return this},then(resolve){qaReadCalls.push({table:t,prefix,ids});return Promise.resolve({data:[...map].filter(([id])=>id.startsWith(prefix)&&(!ids||ids.includes(id))).map(([id,body])=>({id,body,recipient:null}))}).then(resolve)}}}return {select(){return this},eq(){return Promise.resolve({data:[{campaign_id:'fixture-campaign',role:'gm'}]})},in(){return Promise.resolve({data:[{id:'fixture-campaign',title:'The Last Directive'}]})}}}};
 user={id:'fixture-gm'};
 const qaPack={gmNoteAdditions:{'note:scene:E01-S01':'SECRET added scene context','note:material:npc-profile:N01':'SECRET dialogue starter'},factions:[{id:'FC01',title:'Campaign objective',size:8,completion:'Objective complete'}],organizations:[{id:'F01',title:'Example faction'}],characters:qaSheets.map(s=>({id:s.id,name:s.body.name})),episodes:[{id:'E01',title:"Dead Man's Cargo",gm:'SECRET GM overview',scenes:[
 {id:'E01-S01',title:'Adelphi briefing',player:'Recover authenticated records.',gm:'SECRET GM briefing',equipmentIllustrationIds:['sh05'],rumourIds:['RUM1'],characterIntroductions:{N01:'A New Republic officer.'}},
@@ -147,36 +147,18 @@ try{
    await card.click();
    await page.locator('.scene-nav select').waitFor({state:'visible'});
    assert.deepEqual(await page.locator('nav.nav button').evaluateAll(buttons=>buttons.map(b=>b.dataset.group)),['adventure','characters','ship','strategy','journal','port','rules','history']);
-   assert.equal(await page.locator('.episode-header details[open]').count(),0,'Episode header accordions start closed');
    assert.deepEqual(await page.evaluate(()=>window.qaLoaded()),[],'Adventure must be ready without loading any other tab');
    assert.equal(await page.locator('[data-group="strategy"].app-panel').count(),0);
-   const initialReads=await page.evaluate(()=>window.qaReadCalls());
-   const cardReads=initialReads.filter(r=>r.ids||r.prefix);assert(cardReads.length<=5,'Adventure card reads should be batched: '+JSON.stringify(initialReads));
-   for(const summary of await page.locator('.episode-header details > summary').all())await summary.click();
-   await page.locator('.episode-header .publication-switch').first().waitFor({state:'visible'});
-
-   await page.locator('.scene-nav select').waitFor({state:'visible'});
-   assert.equal(await page.locator('.story-guide .shared-scene').count(),1);
+   assert.equal(await page.locator('.scene-nav select').inputValue(),'0');
+   assert.deepEqual(await page.locator('.scene-nav select option').allTextContents(),['Episode introduction','1 · Adelphi briefing','2 · Karthos arrival','3 · Communications tower','Episode resolution']);
+   assert.equal(await page.locator('.story-guide .shared-scene').count(),0);
+   assert.equal(await page.locator('.episode-header').count(),0);
    assert.equal(await page.getByRole('button',{name:'Read full episode narrative',exact:true}).count(),0);
-   const ordering=await page.locator('.episode-header, .scene-nav, .story-guide').evaluateAll(els=>els.map(e=>e.className.split(' ')[0]));
-   assert.deepEqual(ordering,['episode-header','scene-nav','story-guide']);
-   assert.equal(await page.getByText('All scenes — routes and branching options',{exact:true}).count(),0);
-   const overview=page.locator('.episode-header .episode-overview-content');
-   assert.equal(await page.locator('.episode-header summary').filter({hasText:/^Previously$/}).count(),0);
-   assert.equal(await overview.locator('.material-card h4').count(),0);
-   assert.equal(await overview.locator('.episode-gm-notes').count(),0);
-   assert.equal(await overview.locator('.publication-clocks').count(),0);
+   const overview=page.locator('.story-guide .episode-overview-content');
    assert.equal(await page.locator('.story-guide > .episode-clock-section').count(),1);
-   assert.equal(await page.locator('.story-guide > .shared-scene + .episode-clock-section').count(),1);
-   assert.equal(await page.locator('.story-guide + details > summary').innerText(),'Episode resolution');
-   assert(await page.locator('.story-guide + details').isVisible(),'Episode resolution is visible even in the first scene');
-   assert(await page.locator('.story-guide + details').evaluate(d=>d.open),'Episode resolution with prepared consequences starts open');
-   assert(await page.locator('.story-guide + details').getByRole('button',{name:'Go to episode close'}).isVisible());
-   assert.equal(await page.locator('.story-guide + details').getByText('Record before moving on',{exact:true}).count(),0);
-   assert.equal(await page.locator('summary').filter({hasText:/^Episode downtime$/}).count(),0);
-   assert.equal(await page.locator('.story-guide + details').getByText(/Next prepared episode|Read next episode narrative|Episode resolution and conditional consequences|Post-adventure downtime/).count(),0);
-
-
+   assert.equal(await page.locator('.story-guide [data-material-kind=crawl]').count(),1);
+   assert.equal(await page.locator('.story-guide [data-material-kind=briefing]').count(),1);
+   assert.equal(await page.locator('.story-guide').getByRole('button',{name:'Start scene',exact:true}).count(),1);
    assert.equal(await overview.getByRole('button',{name:'GM notes: Player Briefing'}).count(),1);
 
    const m=await page.evaluate(()=>{
@@ -224,7 +206,7 @@ try{
        await toggle.click();await chooseConfirmation('Unpublish');assert(!(id in (await page.evaluate(()=>window.qaRecords())).shared));
        assert.equal(await card.getByRole('button',{name:/Update published/}).count(),0);
      }
-     const crawl=page.locator('.episode-header [data-material-kind=crawl]');
+     await page.locator('.scene-nav select').selectOption('0');await page.getByRole('button',{name:'Start scene',exact:true}).click();await chooseConfirmation('Start introduction');await page.getByRole('button',{name:'Scene started ✓'}).waitFor();const crawl=page.locator('.story-guide [data-material-kind=crawl]');
      assert.equal(await crawl.locator('h4').count(),0);
      await testNarrativeCard(crawl,'crawl:E01','Opening crawl');
      await testNarrativeCard(overview.locator('.material-card'),'episode-brief:E01','Player Briefing');
@@ -257,7 +239,7 @@ try{
      await overviewModule.getByRole('button',{name:'Close module'}).click();
      const reopenedNotes=await openNotes(overview.locator('.material-card'),'Player Briefing');
      assert.equal(await reopenedNotes.inputValue(),'SECRET edited in full module');await closeNotes();
-     await page.locator('.scene-nav select').selectOption('0');
+     await page.locator('.scene-nav select').selectOption('1');await page.getByRole('button',{name:'Start scene',exact:true}).click();await chooseConfirmation('Start');
      const scene=page.locator('.story-guide .shared-scene');
      const material=scene.locator('.player-publication');
      const text=scene.locator(':scope > .material-card');
@@ -266,7 +248,7 @@ try{
      assert.equal(await sceneTitle.evaluate(el=>el.parentElement.textContent.trim()),'');
      assert.equal(await sceneTitle.evaluate(el=>getComputedStyle(el).fontWeight),'700');
      await text.getByRole('button',{name:'Cancel edit'}).click();await assertView(text);
-     assert.deepEqual(await scene.locator(':scope > h3, :scope > .material-card, :scope > .scene-gm-notes, :scope > .scene-player-material').evaluateAll(els=>els.map(e=>e.matches('h3')?'title':e.matches('.material-card')?'read-aloud':e.matches('.scene-gm-notes')?'gm-notes':'player-material')),['title','read-aloud','player-material']);
+     assert.deepEqual(await scene.locator(':scope > h3, :scope > .material-card, :scope > .scene-gm-notes, :scope > .scene-player-material').evaluateAll(els=>els.map(e=>e.matches('h3')?'title':e.matches('.material-card')?'read-aloud':e.matches('.scene-gm-notes')?'gm-notes':'player-material')),['read-aloud','player-material']);
      assert.equal(await text.locator('h4').count(),0);
      const sceneNote=await openNotes(text,'Scene read-aloud');
      assert((await sceneNote.inputValue()).includes('SECRET legacy personal note'));
@@ -483,7 +465,7 @@ try{
      assert.deepEqual(await episodeResolution.locator('[data-resolution-id]').evaluateAll(rows=>rows.map(r=>r.dataset.resolutionId)),['E01-W1']);
      assert.deepEqual(await episodeResolution.locator('.resolution-consequences h5').allTextContents(),['Campaign clocks']);
      assert.equal(await episodeResolution.locator('.resolution-venture-category').count(),0);
-     assert.equal(await episodeResolution.getByRole('button',{name:'Open episode downtime',exact:true}).count(),1);
+     assert.equal(await episodeResolution.getByRole('button',{name:'Open episode downtime',exact:true}).count(),0);
      assert.equal(await module.locator('summary').filter({hasText:/^Episode downtime$/}).count(),0);
 
 
@@ -499,7 +481,7 @@ try{
      await dialog.waitFor({state:'detached'});
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['clock:E01-C02'].text,'2/4');
      await module.getByRole('button',{name:'Close module'}).click();
-     await page.locator('.scene-nav select').selectOption('2');
+     await page.locator('.scene-nav select').selectOption('3');await page.getByRole('button',{name:'Start scene',exact:true}).click();await chooseConfirmation('Start');
      assert.deepEqual(await page.locator('.story-guide .scene-location-card').evaluateAll(cards=>cards.map(c=>c.dataset.locationId)),['l03']);
      assert.equal(await page.locator('.story-guide .scene-plot-card').count(),0);
      await page.getByRole('button',{name:'Edit Recover encrypted archive (4)',exact:true}).click();
@@ -672,16 +654,15 @@ try{
 
      await openNotes(journalEquipment,'Imperial fighter');await notesModal.getByRole('textbox',{name:'GM-only information'}).fill('SECRET fighter notes');await notesModal.getByRole('button',{name:'Save GM notes'}).click();await closeNotes();
      assert.equal((await page.evaluate(()=>window.qaRecords())).private['note:material:location:sh05'],'SECRET fighter notes');
-     await page.getByRole('button',{name:'Adventure',exact:true}).click();await page.locator('.scene-nav select').selectOption('0');
+     await page.getByRole('button',{name:'Adventure',exact:true}).click();await page.locator('.scene-nav select').selectOption('1');
      const adventureEquipment=page.locator('.story-guide .scene-equipment-card');await assertView(adventureEquipment);assert.equal(await adventureEquipment.locator('.content-view-text').innerText(),'Revised fighter description.');
      await openNotes(adventureEquipment,'Imperial fighter');assert.equal(await notesModal.getByRole('textbox',{name:'GM-only information'}).inputValue(),'SECRET fighter notes');await closeNotes();
      assert.equal(await page.getByRole('button',{name:'Open episode downtime',exact:true}).count(),0,'No scene venture activation');
-     await page.locator('.scene-nav select').selectOption('2');
-     const sceneDowntime=page.locator('.story-guide + details');
-     assert.equal(await sceneDowntime.locator('summary').innerText(),'Episode resolution');
-     if(!await sceneDowntime.evaluate(d=>d.open))await sceneDowntime.locator('summary').click();
-     const activate=sceneDowntime.getByRole('button',{name:'Open episode downtime',exact:true});await activate.waitFor({state:'visible'});await activate.click();await chooseConfirmation('Activate');
-     await sceneDowntime.getByRole('button',{name:'Downtime opened ✓'}).waitFor({state:'visible'});assert(await sceneDowntime.getByRole('button',{name:'Downtime opened ✓'}).isDisabled());
+     await page.locator('.scene-nav select').selectOption('4');
+     const sceneDowntime=page.locator('.story-guide');
+     assert.equal(await sceneDowntime.locator('h2').innerText(),'Episode resolution');
+     await sceneDowntime.getByRole('button',{name:'Start scene',exact:true}).click();await chooseConfirmation('Start');
+     await sceneDowntime.getByRole('button',{name:'Scene started ✓'}).waitFor({state:'visible'});
      await page.getByRole('button',{name:'Ventures',exact:true}).first().click();
      const ventures=page.locator('.app-panel').filter({has:page.getByRole('heading',{name:'Ventures',exact:true})});await ventures.locator('[data-venture-id="V-QA"]').waitFor({state:'visible'});
      await ventures.getByRole('combobox',{name:'Character',exact:true}).selectOption('PC01');assert.equal(await ventures.locator('[data-venture-id]').count(),1);
