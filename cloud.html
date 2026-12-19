@@ -265,7 +265,7 @@ function trackerCardContent(card,body,rules=null,fired={}){
  const header=E('div');header.className='scene-card-header';header.append(trackerGraphic(body));
  const copy=E('div');copy.className='scene-card-copy';const title=E('strong',body.title);title.className='content-view-title';const desc=E('div',body.description||body.text||trackerDescription(body.key||'campaign',body.title));desc.className='content-view-text';copy.append(title,desc);if(body.audienceName)copy.append(E('p','Personal quest · '+body.audienceName));if(body.progressNotes)copy.append(E('p',body.progressNotes));header.append(copy);card.append(header);trackerShiftSection(card,body,!!rules);
  const consequences=[...(rules?rules.map(r=>({...r,count:fired[r.id]||0})):(body.consequences||[])),...(body.manualConsequences||[]).map(x=>({...x,manual:true,count:1}))];
- if(consequences.length){const list=E('div');list.className='tracker-consequences';list.append(E('strong','Consequences'));for(const c of consequences){const active=!!c.count,line=E('div');line.className=active?'tracker-consequence':'tracker-threshold';line.dataset.triggered=String(active);const prefix=c.manual?'Manual progress record · ':active?'Triggered: ':c.direction==='down'?'At ≤ '+c.at+': ':'At ≥ '+c.at+': ';line.textContent=(rules||c.manual?prefix:'')+c.text+(c.count>1?' (×'+c.count+')':'')+(rules&&!c.share?' · GM only':'');if(rules&&!c.manual&&c.effects?.length){for(const effect of c.effects){const name=body.linkTargets?.find(t=>t.key===effect.target)?.title||effect.target;line.append(E('div','↳ '+name+' '+(effect.action==='activate'?'Activate':signedResolution(effect.delta))+(effect.unfinished?' (while unfinished)':'')))}}list.append(line)}card.append(list)}
+ if(consequences.length){const list=E('div');list.className='tracker-consequences';list.append(E('strong','Consequences'));for(const c of consequences){const active=!!c.count,line=E('div');line.className=c.manual?'tracker-threshold':active?'tracker-consequence':'tracker-threshold';line.dataset.triggered=String(active);const prefix=c.manual?'Manual progress record · ':active?'Triggered: ':c.direction==='down'?'At ≤ '+c.at+': ':'At ≥ '+c.at+': ';line.textContent=(rules||c.manual?prefix:'')+c.text+(c.count>1?' (×'+c.count+')':'')+(rules&&!c.share?' · GM only':'');if(rules&&!c.manual&&c.effects?.length){for(const effect of c.effects){const name=body.linkTargets?.find(t=>t.key===effect.target)?.title||effect.target;line.append(E('div','↳ '+name+' '+(effect.action==='activate'?'Activate':signedResolution(effect.delta))+(effect.unfinished?' (while unfinished)':'')))}}list.append(line)}card.append(list)}
 }
 function newTrackerCard(key){const card=E('article');card.className='journal-card tracker-card';card.dataset.trackerId=key;card.dataset.mode='view';return card}
 function renderPlayerTrackers(panel,reveals,sheets=[],factionPanel=null){
@@ -380,6 +380,23 @@ async function recordTrackerShift(spec){
  const type=dropdown(body,'Event type',['activate','shift','consequence']);
  for(const o of type.options)o.textContent=({activate:'Activation',shift:'Shift',consequence:'Manual progress record'})[o.value];
  const area=E('div');body.append(area);
+ const history=E('div');history.className='tracker-consequences tracker-shifts';body.append(history);
+ async function renderHistory(){
+  const key='tracker-manual-consequences:'+spec.key,stored=await get('gm_records',key),entries=stored?.entries||[];
+  history.replaceChildren(E('strong','Previous manual progress records'));
+  if(!entries.length){history.append(E('p','No manual progress records.'));return}
+  for(const item of entries){
+   const row=E('div');row.className='tracker-threshold';
+   row.append(E('span',(item.reference?item.reference+' · ':'')+item.text));
+   row.append(iconButton('Remove manual progress record','close',async()=>{
+    if(!await publicationConfirm('Remove manual progress record?','Remove this recorded narrative event? This will not reverse any separately applied shifts or linked effects.','Remove'))return;
+    const latest=await get('gm_records',key);
+    await put('gm_records',key,{...latest,entries:(latest?.entries||[]).filter(x=>x.id!==item.id)});
+    await renderHistory();await strategyTrackerRefresh?.();refreshExecutionViews()
+   }));
+   history.append(row)
+  }
+ }
  function draw(){
   area.replaceChildren();
   const ref=I(area,'Scene / session reference (optional)','text','');
@@ -404,7 +421,7 @@ async function recordTrackerShift(spec){
    invalidateTrackerShifts();await strategyTrackerRefresh?.();refreshExecutionViews();d.close()
   }));
  }
- type.onchange=draw;draw()
+ type.onchange=draw;draw();renderHistory().catch(e=>{history.textContent=e.message})
 }
 async function strategyTrackers(){
  const panel=S('Clocks'),filters=E('div');filters.className='tracker-filters';panel.append(filters);
