@@ -306,7 +306,7 @@ function trackerConsequenceEditor(parent,spec,config,fired={}){
   if(fired[rule.id])card.append(E('small','Triggered '+fired[rule.id]+' time(s)'));
   list.append(card)
  }}
- draw();parent.append(B('Add consequence',()=>{rules.push(trackerRule(crypto.randomUUID(),spec.max,'up',''));draw()}));return ()=>rules
+ draw();return ()=>rules
 }
 // Prepared activation and shift editor uses the same sections as the read-only clock card.
 function trackerProgramEditor(parent,items){
@@ -330,7 +330,7 @@ function trackerProgramEditor(parent,items){
     }
     entry.append(iconButton('Remove '+action,'close',()=>{rows=rows.filter(x=>x!==item);draw()}));
    }
-   section.append(B('Add '+(action==='activate'?'activation':'shift'),()=>{rows.push({action:action==='activate'?'activate':'shift',delta:action==='shift'?1:undefined,reference:'',reason:''});draw()}));
+   
    host.append(section)
   }
  }
@@ -365,7 +365,7 @@ async function changePersonalActivation(spec,on){
  if(!await publicationConfirm(on?'Activate clock?':'Deactivate clock?',on?'Activate this personal clock?':'Pause this personal clock without losing progress?',on?'Activate':'Deactivate'))return;
  check(await db.rpc('personal_tracker_step',{p_campaign:cid(),p_id:crypto.randomUUID(),p_target:spec.key.slice(9),p_active:on,p_reason:on?'GM activated personal clock':'GM paused personal clock'}));refreshStrategyTrackers();
 }
-function trackerShiftFields(parent,choices,reference='',allowZero=false,onChange=null){const delta=dropdown(parent,'Progress change',[...(allowZero?[0]:[]),...choices]);for(const o of delta.options)o.textContent=Number(o.value)===0?'No shift':signedResolution(Number(o.value));if(allowZero)delta.value='0';const ref=I(parent,'Scene / session reference','text',reference),reason=I(parent,'Player-visible reason');delta.onchange=()=>onChange?.(Number(delta.value));return {delta,ref,reason,read(){const n=Number(delta.value);if(!n&&allowZero)return null;if(!n||!ref.value.trim()||!reason.value.trim())throw Error('Enter a shift, scene reference and reason');return {delta:n,reference:ref.value.trim(),reason:reason.value.trim()}}}}
+function trackerShiftFields(parent,choices,reference='',allowZero=false,onChange=null){const delta=dropdown(parent,'Progress change',[...(allowZero?[0]:[]),...choices]);for(const o of delta.options)o.textContent=Number(o.value)===0?'No shift':signedResolution(Number(o.value));if(allowZero)delta.value='0';const ref=I(parent,'Scene / session reference (optional)','text',reference),reason=I(parent,'Player-visible reason');delta.onchange=()=>onChange?.(Number(delta.value));return {delta,ref,reason,read(){const n=Number(delta.value);if(!n&&allowZero)return null;if(!n||!reason.value.trim())throw Error('Enter a nonzero shift and reason');return {delta:n,reference:ref.value.trim(),reason:reason.value.trim()}}}}
 async function editTracker(spec){
  const [saved,state]=await Promise.all([get('gm_records',trackerConfigKey(spec.key)),get('gm_records',trackerStateKey(spec.key))]),cfg=trackerConfig(spec,saved);
  const {d,body}=executionDialog(cfg.title);d.classList.add('tracker-editor');body.dataset.mode='edit';
@@ -375,13 +375,36 @@ async function editTracker(spec){
 }
 
 async function recordTrackerShift(spec){
- const {d,body}=executionDialog('Record shift · '+spec.title);
+ const {d,body}=executionDialog('Add clock event · '+spec.title);
  body.classList.add('tracker-editor');
- const controls=E('div');body.append(controls);
- const choices=spec.group==='Factions'?[-2,-1,1,2]:spec.group==='Personal quests'&&!spec.strategic?[-5,-4,-3,-2,-1,1,2,3,4,5]:[-3,-2,-1,1,2,3,5];
- const fields=trackerShiftFields(controls,choices);let retry=null;
- controls.append(B('Apply shift',async()=>{const shift=fields.read();if(!await publicationConfirm('Adjust clock?','Confirm this shift and its player-visible reference and reason?'+(!spec.active&&spec.group!=='Factions'?' The clock remains dormant until activated.':''),'Confirm'))return;const fingerprint=JSON.stringify(shift);if(!retry||retry.fingerprint!==fingerprint)retry={fingerprint,id:crypto.randomUUID()};check(await db.rpc('manual_tracker_shift',{p_campaign:cid(),p_id:retry.id,p_key:spec.key,p_delta:shift.delta,p_reference:shift.reference,p_reason:shift.reason}));retry=null;refreshStrategyTrackers();refreshExecutionViews();d.close()}));
-
+ const type=dropdown(body,'Event type',['activate','shift','consequence']);
+ for(const o of type.options)o.textContent=({activate:'Activation',shift:'Shift',consequence:'Consequence'})[o.value];
+ const area=E('div');body.append(area);
+ function draw(){
+  area.replaceChildren();
+  const ref=I(area,'Scene / session reference (optional)','text','');
+  const reason=T(area,'');reason.rows=3;reason.setAttribute('aria-label','Event description / reason');
+  let delta=null;
+  if(type.value==='shift')delta=I(area,'Segments (positive or negative)','number','1');
+  area.append(B('Confirm and apply',async()=>{
+   const note=reason.value.trim();if(!note)throw Error('Enter a reason or consequence.');
+   const reference=ref.value.trim();
+   if(!await publicationConfirm('Apply clock event?','This event takes effect immediately and is not a programmed future event.','Apply'))return;
+   if(type.value==='shift'){
+    const n=Number(delta.value);if(!Number.isInteger(n)||!n)throw Error('Enter a nonzero whole-number shift.');
+    check(await db.rpc('manual_tracker_shift',{p_campaign:cid(),p_id:crypto.randomUUID(),p_key:spec.key,p_delta:n,p_reference:reference,p_reason:note}));
+   }else if(type.value==='activate'){
+    if(spec.group==='Factions')throw Error('Faction standings cannot be activated.');
+    if(spec.group==='Personal quests')await changePersonalActivation(spec,true);
+    else await changeCampaignActivation(spec,true);
+   }else{
+    const key='tracker-manual-consequences:'+spec.key,prior=await get('gm_records',key);
+    await put('gm_records',key,{entries:[...(prior?.entries||[]),{id:crypto.randomUUID(),text:note,reference,createdAt:new Date().toISOString()}]});
+   }
+   refreshStrategyTrackers();refreshExecutionViews();d.close()
+  }));
+ }
+ type.onchange=draw;draw()
 }
 async function strategyTrackers(){
  const panel=S('Clocks'),filters=E('div');filters.className='tracker-filters';panel.append(filters);
@@ -398,7 +421,7 @@ async function strategyTrackers(){
   const personal=spec.group==='Personal quests',pausable=spec.group==='Campaign clocks'||(personal&&spec.ready);
   clockActivationSwitch(actions,cfg.title,async()=>personal?!!spec.active:pausable?!!spec.active:true,on=>personal&&!spec.strategic?changePersonalActivation(spec,on):changeCampaignActivation(spec,on),!pausable);
   publicationSwitch(actions,'Publish '+cfg.title,async()=>!!cfg.published,async on=>{const current=trackerConfig(spec,await get('gm_records',trackerConfigKey(spec.key)));if(!await publicationConfirm(on?'Publish clock?':'Unpublish clock?',on?(personal?'Publish this clock to '+spec.audienceName+' only, and automatically share confirmed consequences?':'Publish this clock and automatically share consequences marked for publication when reached?'):'Remove this clock and its consequences from player view?',on?'Publish':'Unpublish'))return;await saveTrackerConfig(spec,{...current,published:on})},personal&&!spec.ready);
-  if(personal&&!spec.ready)card.append(E('p','Private publishing pending database setup.'));actions.append(iconButton('Edit '+cfg.title,'edit',()=>editTracker(spec)),trackerNotesButton(spec,cfg.title));grid.append(card)
+  if(personal&&!spec.ready)card.append(E('p','Private publishing pending database setup.'));actions.append(iconButton('Edit '+cfg.title,'edit',()=>editTracker(spec)),iconButton('Add clock event for '+cfg.title,'plus',()=>recordTrackerShift(spec)),trackerNotesButton(spec,cfg.title));grid.append(card)
 
  }if(!grid.childElementCount)grid.append(E('p',empty))}
  function draw(){drawCards(grid,trackerGroups(specs.filter(x=>x.group!=='Factions'),group.value,search.value,publication.value),'No matching clocks.');drawCards(factionGrid,trackerGroups(specs,'Factions',factionSearch.value,factionPublication.value),'No matching factions.')}
