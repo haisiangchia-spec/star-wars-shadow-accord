@@ -307,11 +307,41 @@ function trackerConsequenceEditor(parent,spec,config,fired={}){
  }}
  draw();parent.append(B('Add consequence',()=>{rules.push(trackerRule(crypto.randomUUID(),spec.max,'up',''));draw()}));return ()=>rules
 }
+// Prepared activation and shift editor uses the same sections as the read-only clock card.
+function trackerProgramEditor(parent,items){
+ let rows=(items||[]).map(x=>({...x}));
+ const host=E('div');host.className='tracker-consequences tracker-shifts';parent.append(host);
+ function draw(){
+  host.replaceChildren();
+  const activations=rows.filter(x=>x.action==='activate'),shifts=rows.filter(x=>x.action!=='activate');
+  for(const [heading,group,action] of [['Activation',activations,'activate'],['Shifts',shifts,'shift']]){
+   const section=E('div');section.className='tracker-rule';section.append(E('h4',heading));
+   for(const item of group){
+    const entry=E('div');entry.className='tracker-rule';section.append(entry);
+    if(action==='shift'){
+     const amount=I(entry,'Clock segments','number',String(item.delta||1));amount.step=1;amount.oninput=()=>item.delta=Number(amount.value);
+    }
+    const ref=I(entry,'Scene / episode reference','text',item.reference||'');ref.oninput=()=>item.reference=ref.value;
+    const reason=T(entry,item.reason||'');reason.rows=2;reason.setAttribute('aria-label',action==='activate'?'Activation condition':'Shift trigger and narrative');reason.oninput=()=>item.reason=reason.value;
+    if(action==='shift'){
+     const early=draftSwitch(entry,'May advance while dormant',!!item.preActivation);early.addEventListener('change',()=>item.preActivation=early.checked);
+     const unfinished=draftSwitch(entry,'Only while unfinished',!!item.unfinished);unfinished.addEventListener('change',()=>item.unfinished=unfinished.checked);
+    }
+    entry.append(iconButton('Remove '+action,'close',()=>{rows=rows.filter(x=>x!==item);draw()}));
+   }
+   section.append(B('Add '+(action==='activate'?'activation':'shift'),()=>{rows.push({action:action==='activate'?'activate':'shift',delta:action==='shift'?1:undefined,reference:'',reason:''});draw()}));
+   host.append(section)
+  }
+ }
+ draw();
+ return ()=>rows.map(x=>({...x,reference:String(x.reference||'').trim(),reason:String(x.reason||'').trim()}));
+}
 function trackerEditFields(body,spec,cfg,state,onSave,extra=null){
  const original=trackerDefaults(spec),title=I(body,'Title','text',cfg.title),description=T(body,cfg.description);description.setAttribute('aria-label','Description');description.rows=4;
+ body.append(E('h4','Activation & programmed shifts'));const getProgram=trackerProgramEditor(body,cfg.programmedShifts??spec.plannedShifts??[]);
  body.append(E('h4','Consequences'));const getRules=trackerConsequenceEditor(body,spec,cfg,state?.fired||{});
  const extraState=extra?.(body)||{};
- const read=()=>({...cfg,title:title.value.trim(),description:description.value.trim(),rules:getRules()});
+ const read=()=>({...cfg,title:title.value.trim(),description:description.value.trim(),programmedShifts:getProgram(),rules:getRules()});
  const actions=E('div');actions.className='publication-actions';body.append(actions);
  const save=iconButton('Save clock','save',()=>onSave(validateTracker(read()),extraState,false));
  const revert=iconButton('Revert to original','refresh',()=>onSave(restoreTrackerContent(cfg,original),extraState,true));
@@ -557,7 +587,7 @@ function sceneClockSpec(ep,sc,c,scope,current=null){
  return {linkTargets,key:'scene:'+c.id,title:clockReferenceTitle(c.title,ep.id,scope==='episode'?null:sc?.id),min:0,max:c.size,description:clockDefault(c),completion:c.playerCompletion||c.completion,playerCompletion:c.playerCompletion,rules:c.rules,gmNotes:cleanClockGuidance(sceneClockGMNotes(ep,sc,c,current),c.trigger,c.completion),scope}
 }
 async function sceneClockSnapshot(ep,sc,c,scope){
- const id='clock:'+c.id,key='scene:'+c.id,[current,pub,saved,state,shiftData]=await Promise.all([get('gm_records',id),get('reveals',id),get('gm_records',trackerConfigKey(key)),get('gm_records',trackerStateKey(key)),trackerShiftData()]),spec=sceneClockSpec(ep,sc,c,scope,current);spec.plannedShifts=shiftData.index.get(key)||[];spec.shifts=shiftData.history(key);
+ const id='clock:'+c.id,key='scene:'+c.id,[current,pub,saved,state,shiftData]=await Promise.all([get('gm_records',id),get('reveals',id),get('gm_records',trackerConfigKey(key)),get('gm_records',trackerStateKey(key)),trackerShiftData()]),spec=sceneClockSpec(ep,sc,c,scope,current);spec.plannedShifts=saved?.programmedShifts??shiftData.index.get(key)||[];spec.shifts=shiftData.history(key);
  const cfg=trackerConfig(spec,saved||{...trackerDefaults(spec),title:clockReferenceTitle(current?.title||pub?.title||spec.title,ep.id,scope==='episode'?null:sc?.id),description:current?.description||pub?.description||spec.description,published:!!pub});
  return {id,spec,cfg,current,pub,saved,state,ticks:current?.ticks??null,retained:current?.ticks??current?.retainedTicks??0,progressNotes:current?.progressNotes??pub?.progressNotes??''}
 }
