@@ -265,7 +265,7 @@ function trackerCardContent(card,body,rules=null,fired={}){
  const header=E('div');header.className='scene-card-header';header.append(trackerGraphic(body));
  const copy=E('div');copy.className='scene-card-copy';const title=E('strong',body.title);title.className='content-view-title';const desc=E('div',body.description||body.text||trackerDescription(body.key||'campaign',body.title));desc.className='content-view-text';copy.append(title,desc);if(body.audienceName)copy.append(E('p','Personal quest · '+body.audienceName));if(body.progressNotes)copy.append(E('p',body.progressNotes));header.append(copy);card.append(header);trackerShiftSection(card,body,!!rules);
  const consequences=[...(rules?rules.map(r=>({...r,count:fired[r.id]||0})):(body.consequences||[])),...(body.manualConsequences||[]).map(x=>({...x,manual:true,count:1}))];
- if(consequences.length){const list=E('div');list.className='tracker-consequences';list.append(E('strong','Consequences'));for(const c of consequences){const active=!!c.count,line=E('div');line.className=active?'tracker-consequence':'tracker-threshold';line.dataset.triggered=String(active);const prefix=c.manual?'Manual · ':active?'Triggered: ':c.direction==='down'?'At ≤ '+c.at+': ':'At ≥ '+c.at+': ';line.textContent=(rules||c.manual?prefix:'')+c.text+(c.count>1?' (×'+c.count+')':'')+(rules&&!c.share?' · GM only':'');if(false&&rules&&c.effects?.length){for(const effect of c.effects){const name=body.linkTargets?.find(t=>t.key===effect.target)?.title||effect.target;line.append(E('div','↳ '+name+' '+(effect.action==='activate'?'Activate':signedResolution(effect.delta))+(effect.unfinished?' (while unfinished)':'')))}}list.append(line)}card.append(list)}
+ if(consequences.length){const list=E('div');list.className='tracker-consequences';list.append(E('strong','Consequences'));for(const c of consequences){const active=!!c.count,line=E('div');line.className=active?'tracker-consequence':'tracker-threshold';line.dataset.triggered=String(active);const prefix=c.manual?'Manual progress record · ':active?'Triggered: ':c.direction==='down'?'At ≤ '+c.at+': ':'At ≥ '+c.at+': ';line.textContent=(rules||c.manual?prefix:'')+c.text+(c.count>1?' (×'+c.count+')':'')+(rules&&!c.share?' · GM only':'');if(rules&&!c.manual&&c.effects?.length){for(const effect of c.effects){const name=body.linkTargets?.find(t=>t.key===effect.target)?.title||effect.target;line.append(E('div','↳ '+name+' '+(effect.action==='activate'?'Activate':signedResolution(effect.delta))+(effect.unfinished?' (while unfinished)':'')))}}list.append(line)}card.append(list)}
 }
 function newTrackerCard(key){const card=E('article');card.className='journal-card tracker-card';card.dataset.trackerId=key;card.dataset.mode='view';return card}
 function renderPlayerTrackers(panel,reveals,sheets=[],factionPanel=null){
@@ -378,12 +378,12 @@ async function recordTrackerShift(spec){
  const {d,body}=executionDialog('Add clock event · '+spec.title);
  body.classList.add('tracker-editor');
  const type=dropdown(body,'Event type',['activate','shift','consequence']);
- for(const o of type.options)o.textContent=({activate:'Activation',shift:'Shift',consequence:'Consequence'})[o.value];
+ for(const o of type.options)o.textContent=({activate:'Activation',shift:'Shift',consequence:'Manual progress record'})[o.value];
  const area=E('div');body.append(area);
  function draw(){
   area.replaceChildren();
   const ref=I(area,'Scene / session reference (optional)','text','');
-  const reason=T(area,'');reason.rows=3;reason.setAttribute('aria-label','Event description / reason');
+  const reason=T(area,'');reason.rows=3;reason.setAttribute('aria-label',type.value==='consequence'?'Manual progress record':'Event description / reason');
   let delta=null;
   if(type.value==='shift')delta=I(area,'Segments (positive or negative)','number','1');
   area.append(B('Confirm and apply',async()=>{
