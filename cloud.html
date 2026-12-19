@@ -587,7 +587,7 @@ function sceneClockSpec(ep,sc,c,scope,current=null){
  return {linkTargets,key:'scene:'+c.id,title:clockReferenceTitle(c.title,ep.id,scope==='episode'?null:sc?.id),min:0,max:c.size,description:clockDefault(c),completion:c.playerCompletion||c.completion,playerCompletion:c.playerCompletion,rules:c.rules,gmNotes:cleanClockGuidance(sceneClockGMNotes(ep,sc,c,current),c.trigger,c.completion),scope}
 }
 async function sceneClockSnapshot(ep,sc,c,scope){
- const id='clock:'+c.id,key='scene:'+c.id,[current,pub,saved,state,shiftData]=await Promise.all([get('gm_records',id),get('reveals',id),get('gm_records',trackerConfigKey(key)),get('gm_records',trackerStateKey(key)),trackerShiftData()]),spec=sceneClockSpec(ep,sc,c,scope,current);spec.plannedShifts=saved?.programmedShifts??shiftData.index.get(key)||[];spec.shifts=shiftData.history(key);
+ const id='clock:'+c.id,key='scene:'+c.id,[current,pub,saved,state,shiftData]=await Promise.all([get('gm_records',id),get('reveals',id),get('gm_records',trackerConfigKey(key)),get('gm_records',trackerStateKey(key)),trackerShiftData()]),spec=sceneClockSpec(ep,sc,c,scope,current);spec.plannedShifts=saved?.programmedShifts??(shiftData.index.get(key)||[]);spec.shifts=shiftData.history(key);
  const cfg=trackerConfig(spec,saved||{...trackerDefaults(spec),title:clockReferenceTitle(current?.title||pub?.title||spec.title,ep.id,scope==='episode'?null:sc?.id),description:current?.description||pub?.description||spec.description,published:!!pub});
  return {id,spec,cfg,current,pub,saved,state,ticks:current?.ticks??null,retained:current?.ticks??current?.retainedTicks??0,progressNotes:current?.progressNotes??pub?.progressNotes??''}
 }
