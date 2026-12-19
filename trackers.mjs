@@ -13,13 +13,16 @@ export function trackerDefaults(spec){
  return {title,min,max,description:description||trackerDescription(key,title),published,rules};
 }
 export function validateDirectAwards(awards=[]){
- const ids=new Set(),types=['asset','xp','cred','faction','relationship','information','activate_quest','activate_clock','unlock_venture'];
+ const ids=new Set(),types=['asset','xp','cred','faction','relationship','information','activate_quest','activate_clock','unlock_venture','shift_venture','shift_clock'];
  for(const a of awards){
   if(!a.id||ids.has(a.id)||!types.includes(a.type))throw Error('Each direct consequence needs a unique ID and valid type.');ids.add(a.id);
   if(['asset','xp','cred','relationship','information'].includes(a.type)&&!['crew','owner','lead','contributors','PC01','PC02','PC03'].includes(a.recipient))throw Error('Choose a consequence recipient.');
   if(['xp','cred'].includes(a.type)&&(!Number.isInteger(a.amount)||a.amount<1||a.amount>10))throw Error('XP and Cred awards must be 1–10.');
   if(['faction','relationship'].includes(a.type)&&![-2,-1,1,2].includes(a.amount))throw Error('Choose a standing or relationship shift of ±1 or ±2.');
-  if(['faction','relationship','activate_quest','activate_clock','unlock_venture'].includes(a.type)&&!String(a.target||'').trim())throw Error('Choose a consequence target.');
+  if(['faction','relationship','activate_quest','activate_clock','unlock_venture','shift_venture','shift_clock'].includes(a.type)&&!String(a.target||'').trim())throw Error('Choose a consequence target.');
+  if(['shift_clock','shift_venture'].includes(a.type)&&![-3,-2,-1,1,2,3,5].includes(a.amount))throw Error('Choose a valid signed segment shift.');
+  if(a.type==='shift_venture'&&!['owner','lead','PC01','PC02','PC03'].includes(a.recipient))throw Error('Choose a contributor for a shared venture.');
+  if(a.type==='shift_clock'&&!/^(campaign|personal|scene):[\w-]+$/.test(a.target))throw Error('Choose a valid target clock.');
   if(a.type==='asset'&&(!a.asset?.name?.trim()||!['permanent','job','single_use','standby'].includes(a.asset.duration)||a.asset.quality!=null&&(!Number.isInteger(a.asset.quality)||a.asset.quality<0||a.asset.quality>20)))throw Error('Enter the asset name, duration and valid optional quality.');
   if(a.type==='information'&&(!a.info_ref?.trim()||!a.title?.trim()||!a.text?.trim()||!['plot','rumour'].includes(a.kind)))throw Error('Information requires a reference, title, description and type.');
  }
