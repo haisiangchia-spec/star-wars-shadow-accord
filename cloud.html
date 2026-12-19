@@ -279,7 +279,7 @@ const abilityExplanations=Object.freeze({
 });
 function abilityExplanation(name,detail,catalog){const found=Array.isArray(catalog)?catalog.find(a=>(a.name||a.title)===name):null;return detail||found?.description||found?.text||found?.effect||abilityExplanations[name]||''}
 function characterAssignmentSection(parent,title,items,render){
- const list=E('div');list.className='character-assigned-list';if(!items.length)list.append(E('p','None assigned'));else for(const item of items)list.append(render(item));collapsible(parent,title+' ('+items.length+')',[list])
+ const list=E('div');list.className='character-assigned-list';if(!Array.isArray(items)||!items.length)list.append(E('p','None assigned'));else for(const item of items)list.append(render(item));collapsible(parent,title+' ('+(items?.length||0)+')',[list])
 }
 function characterAssignedClock(item,gm){
  const card=newTrackerCard(item.id||item.key||item.title);
@@ -946,7 +946,7 @@ function sceneLinkedClocks(ep,sc){const ids=new Set((sc.clocks||[]).map(c=>c.id)
 function uiKey(key){return 'shadow-ui:'+cid()+':'+(user?.id||'unknown')+':'+member.role+':'+key}
 function uiRead(key,fallback=null){try{return JSON.parse(localStorage.getItem(uiKey(key)))??fallback}catch{return fallback}}
 function uiWrite(key,value){try{localStorage.setItem(uiKey(key),JSON.stringify(value))}catch{}}
-function rememberedAccordion(parent,title,children,key,open=false){const count=Array.isArray(children)?children.length:0;const display=/\(\d+\)$/.test(title)?title:title+(count?' ('+count+')':'');const d=collapsible(parent,display,children,uiRead('accordion:'+key,false));d.addEventListener('toggle',()=>uiWrite('accordion:'+key,d.open));return d}
+function rememberedAccordion(parent,title,children,key,open=false){const d=collapsible(parent,title,children,uiRead('accordion:'+key,false));d.addEventListener('toggle',()=>uiWrite('accordion:'+key,d.open));return d}
 function markActivity(ep,sc,label){const entry={episode:ep.id,scene:sc?.id||null,label,time:new Date().toISOString()};uiWrite('activity',entry);if(sc)uiWrite('position',{episode:ep.id,index:ep.scenes.indexOf(sc)});else uiWrite('accordion:'+ep.id+':overview',true);for(const el of document.querySelectorAll('.latest-gm-activity'))el.textContent='Latest GM activity: '+entry.label+' · '+new Date(entry.time).toLocaleString()}
 function releaseStamp(body){return {...body,updatedAt:new Date().toISOString()}}
 function showReleaseStatus(parent,id,kind){const el=E('span','Checking '+kind+'…');el.className='execution-status release-status';el.executionRefresh=async()=>{const r=await get('reveals',id);el.dataset.released=String(!!r);el.textContent=kind+': '+(r?'Released'+(r.updatedAt?' · '+new Date(r.updatedAt).toLocaleString():''):'Not released')};parent.append(el);el.executionRefresh().catch(e=>{el.textContent=kind+': status unavailable'});return el}
