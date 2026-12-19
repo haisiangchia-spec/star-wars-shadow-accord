@@ -543,14 +543,14 @@ function sceneClockGMNotes(ep,sc,c,current){return [c.gm,current?.privateNotes].
 // Consistent clock headings and concise GM guidance; preserve custom saved notes.
 function clockReferenceTitle(title,episode,scene=null){
  const ref=scene||episode;
- const clean=String(title||'Untitled clock').replace(/\\s*\\(E\\d{2}(?:-S\\d{2})?\\)\\s*$/i,'').trim();
+ const clean=String(title||'Untitled clock').replace(/\s*\(E\d{2}(?:-S\d{2})?\)\s*$/i,'').trim();
  return clean+' ('+ref+')';
 }
 function cleanClockGuidance(value,trigger='',completion=''){
  const raw=String(value||'').trim();
  if(!raw)return '';
  const redundant=[String(trigger||'').trim(),String(completion||'').trim()].filter(Boolean);
- return raw.split(/\\n+/).map(x=>x.trim()).filter(x=>x&&!redundant.some(y=>x.toLowerCase()===y.toLowerCase()||x.toLowerCase()==='trigger: '+y.toLowerCase()||x.toLowerCase()==='completion: '+y.toLowerCase())).join('\\n');
+ return raw.split(/\n+/).map(x=>x.trim()).filter(x=>x&&!redundant.some(y=>x.toLowerCase()===y.toLowerCase()||x.toLowerCase()==='trigger: '+y.toLowerCase()||x.toLowerCase()==='completion: '+y.toLowerCase())).join('\n');
 }
 function sceneClockSpec(ep,sc,c,scope,current=null){
  const linkTargets=(scope==='episode'?(pack.factions||[]).map(x=>({key:'campaign:'+x.id,title:x.title})):episodeClocks(ep).map(x=>({key:'scene:'+x.id,title:x.title}))).sort((a,b)=>a.title.localeCompare(b.title));
