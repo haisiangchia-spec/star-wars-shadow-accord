@@ -282,8 +282,11 @@ function characterAssignmentSection(parent,title,items,render){
  const list=E('div');list.className='character-assigned-list';if(!items.length)list.append(E('p','None assigned'));else for(const item of items)list.append(render(item));collapsible(parent,title+' ('+items.length+')',[list])
 }
 function characterAssignedClock(item,gm){
- const card=E('article');card.className='tracker-card character-assigned-clock';
- const row=E('div');row.className='scene-card-header';row.append(progressClock(item.title,Number(item.value)||0,Number(item.max)||4,{dormant:item.active===false,help:item.description||''}));const text=E('div');text.className='scene-card-copy';text.append(E('strong',item.title));if(item.description)text.append(E('p',item.description));if(gm&&!item.published)text.append(E('small','Unpublished'));row.append(text);card.append(row);return card
+ const card=newTrackerCard(item.id||item.key||item.title);
+ card.classList.add('character-assigned-clock');
+ trackerCardContent(card,{...item,key:item.key||item.id||'personal',title:item.title||'Untitled clock',value:Number(item.value)||0,min:0,max:Number(item.max)||4,active:item.active!==false,description:item.description||item.text||'',consequences:item.consequences||[],shifts:item.shifts||[]});
+ if(gm&&!item.published)card.append(E('small','Unpublished'));
+ return card
 }
 function characterRelationshipRow(item){
  const row=E('div');row.className='character-relationship';const head=E('div');head.className='character-condition-head';head.append(svgIcon(uiPaths.quality),E('span',item.title),E('strong',trustLabel(item.trust)));row.append(head);const bar=E('div');bar.className='tracker-range condition-range';bar.style.setProperty('--condition-accent',item.trust<0?'#a52d38':item.trust>0?'#536E43':'#c5ab73');bar.setAttribute('aria-label','Relationship rating '+item.trust);for(let n=-2;n<=2;n++){const el=E('span');el.title=String(n);if(n===item.trust)el.className='selected';bar.append(el)}row.append(bar);return row
@@ -943,7 +946,7 @@ function sceneLinkedClocks(ep,sc){const ids=new Set((sc.clocks||[]).map(c=>c.id)
 function uiKey(key){return 'shadow-ui:'+cid()+':'+(user?.id||'unknown')+':'+member.role+':'+key}
 function uiRead(key,fallback=null){try{return JSON.parse(localStorage.getItem(uiKey(key)))??fallback}catch{return fallback}}
 function uiWrite(key,value){try{localStorage.setItem(uiKey(key),JSON.stringify(value))}catch{}}
-function rememberedAccordion(parent,title,children,key,open=false){const d=collapsible(parent,title,children,uiRead('accordion:'+key,open));d.addEventListener('toggle',()=>uiWrite('accordion:'+key,d.open));return d}
+function rememberedAccordion(parent,title,children,key,open=false){const count=Array.isArray(children)?children.length:0;const display=/\(\d+\)$/.test(title)?title:title+(count?' ('+count+')':'');const d=collapsible(parent,display,children,uiRead('accordion:'+key,false));d.addEventListener('toggle',()=>uiWrite('accordion:'+key,d.open));return d}
 function markActivity(ep,sc,label){const entry={episode:ep.id,scene:sc?.id||null,label,time:new Date().toISOString()};uiWrite('activity',entry);if(sc)uiWrite('position',{episode:ep.id,index:ep.scenes.indexOf(sc)});else uiWrite('accordion:'+ep.id+':overview',true);for(const el of document.querySelectorAll('.latest-gm-activity'))el.textContent='Latest GM activity: '+entry.label+' · '+new Date(entry.time).toLocaleString()}
 function releaseStamp(body){return {...body,updatedAt:new Date().toISOString()}}
 function showReleaseStatus(parent,id,kind){const el=E('span','Checking '+kind+'…');el.className='execution-status release-status';el.executionRefresh=async()=>{const r=await get('reveals',id);el.dataset.released=String(!!r);el.textContent=kind+': '+(r?'Released'+(r.updatedAt?' · '+new Date(r.updatedAt).toLocaleString():''):'Not released')};parent.append(el);el.executionRefresh().catch(e=>{el.textContent=kind+': status unavailable'});return el}
