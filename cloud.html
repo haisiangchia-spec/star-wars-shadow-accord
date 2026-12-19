@@ -205,7 +205,7 @@ async function venturePanel(isGM){
   if(isGM){const toggle=async(active,published)=>{check(await db.rpc('venture_clock_toggle',{p_campaign:cid(),p_scene:cycle?.scene||'',p_venture:x.id,p_active:active,p_published:published}));await refresh(true)};
     publicationSwitch(row,'Publish '+b.title,()=>cfg.published!==false,async on=>{if(!on&&!await publicationConfirm('Unpublish venture?','Hide this venture from eligible players.','Unpublish'))return;await toggle(null,on)});
     clockActivationSwitch(row,b.title,()=>active,on=>toggle(on,null),!x.offer||complete);
-    row.append(iconButton('Edit '+b.title,'edit',()=>ventureEditCard(x,slots,!!x.offer,()=>refresh(true))),iconButton('GM notes: '+b.title,'lock',()=>openMaterialNotes({privateKey:'note:venture:'+x.id,formatClockNotes:true,prepared:x.body.gm_notes||''},b.title)));
+    row.append(iconButton('Edit '+b.title,'edit',()=>ventureEditCard(x,slots,!!x.offer,()=>refresh(true))),iconButton('GM notes: '+b.title,'lock',()=>openMaterialNotes({privateKey:'note:venture:'+x.id,formatClockNotes:true,prepared:cleanClockGuidance(x.body.gm_notes||'')||[b.actions?'Suggested tests / approaches: '+b.actions:'',b.risk?'Possible complications: '+b.risk:''].filter(Boolean).join('\\n\\n')},b.title)));
   }
   if(x.offer){
    const eligible=slots.filter(s=>b.audience==='all'||s.id===b.audience);
@@ -540,13 +540,25 @@ const clockDescriptions={'E01-C01':'Tracks how close the depot garrison is to mo
 function clockDefault(c){return c.playerDescription||clockDescriptions[c.id]||'Tracks the development of '+c.title.charAt(0).toLowerCase()+c.title.slice(1)+'. Progress reflects what has actually happened in play.'}
 function campaignClockGMNotes(c){return c.gm||''}
 function sceneClockGMNotes(ep,sc,c,current){return [c.gm,current?.privateNotes].filter(Boolean).join('\n\n')}
+// Consistent clock headings and concise GM guidance; preserve custom saved notes.
+function clockReferenceTitle(title,episode,scene=null){
+ const ref=scene||episode;
+ const clean=String(title||'Untitled clock').replace(/\\s*\\(E\\d{2}(?:-S\\d{2})?\\)\\s*$/i,'').trim();
+ return clean+' ('+ref+')';
+}
+function cleanClockGuidance(value,trigger='',completion=''){
+ const raw=String(value||'').trim();
+ if(!raw)return '';
+ const redundant=[String(trigger||'').trim(),String(completion||'').trim()].filter(Boolean);
+ return raw.split(/\\n+/).map(x=>x.trim()).filter(x=>x&&!redundant.some(y=>x.toLowerCase()===y.toLowerCase()||x.toLowerCase()==='trigger: '+y.toLowerCase()||x.toLowerCase()==='completion: '+y.toLowerCase())).join('\\n');
+}
 function sceneClockSpec(ep,sc,c,scope,current=null){
  const linkTargets=(scope==='episode'?(pack.factions||[]).map(x=>({key:'campaign:'+x.id,title:x.title})):episodeClocks(ep).map(x=>({key:'scene:'+x.id,title:x.title}))).sort((a,b)=>a.title.localeCompare(b.title));
- return {linkTargets,key:'scene:'+c.id,title:c.title,min:0,max:c.size,description:clockDefault(c),completion:c.playerCompletion||c.completion,playerCompletion:c.playerCompletion,rules:c.rules,gmNotes:sceneClockGMNotes(ep,sc,c,current),scope}
+ return {linkTargets,key:'scene:'+c.id,title:clockReferenceTitle(c.title,ep.id,scope==='episode'?null:sc?.id),min:0,max:c.size,description:clockDefault(c),completion:c.playerCompletion||c.completion,playerCompletion:c.playerCompletion,rules:c.rules,gmNotes:cleanClockGuidance(sceneClockGMNotes(ep,sc,c,current),c.trigger,c.completion),scope}
 }
 async function sceneClockSnapshot(ep,sc,c,scope){
  const id='clock:'+c.id,key='scene:'+c.id,[current,pub,saved,state,shiftData]=await Promise.all([get('gm_records',id),get('reveals',id),get('gm_records',trackerConfigKey(key)),get('gm_records',trackerStateKey(key)),trackerShiftData()]),spec=sceneClockSpec(ep,sc,c,scope,current);spec.plannedShifts=shiftData.index.get(key)||[];spec.shifts=shiftData.history(key);
- const cfg=trackerConfig(spec,saved||{...trackerDefaults(spec),title:current?.title||pub?.title||spec.title,description:current?.description||pub?.description||spec.description,published:!!pub});
+ const cfg=trackerConfig(spec,saved||{...trackerDefaults(spec),title:clockReferenceTitle(current?.title||pub?.title||spec.title,ep.id,scope==='episode'?null:sc?.id),description:current?.description||pub?.description||spec.description,published:!!pub});
  return {id,spec,cfg,current,pub,saved,state,ticks:current?.ticks??null,retained:current?.ticks??current?.retainedTicks??0,progressNotes:current?.progressNotes??pub?.progressNotes??''}
 }
 async function persistSceneClock(ep,sc,c,snap,value,active,progress,notes,shift=null){
