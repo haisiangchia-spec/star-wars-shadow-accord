@@ -87,7 +87,7 @@ strategyPanel=skipPanel('state');factionTurnPanel=skipPanel('factions');investig
 await choose();
 `;
 html=html.replace(startup,()=>fixture);
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,...(process.env.QA_CHROMIUM_PATH?{executablePath:process.env.QA_CHROMIUM_PATH}:{}),args:["--no-sandbox"]});
 const results=[];
 async function startupCheck(mode){
  const page=await browser.newPage({viewport:{width:390,height:844}}),base=live||'https://qa.invalid/cloud.html';
@@ -482,7 +482,7 @@ try{
      assert.deepEqual(await episodeResolution.locator('[data-resolution-id]').evaluateAll(rows=>rows.map(r=>r.dataset.resolutionId)),['E01-W1']);
      assert.deepEqual(await episodeResolution.locator('.resolution-consequences h5').allTextContents(),['Campaign clocks']);
      assert.equal(await episodeResolution.locator('.resolution-venture-category').count(),0);
-     assert.equal(await episodeResolution.getByRole('button',{name:'Activate ventures',exact:true}).count(),1);
+     assert.equal(await episodeResolution.getByRole('button',{name:'Open episode downtime',exact:true}).count(),1);
      assert.equal(await module.locator('summary').filter({hasText:/^Episode downtime$/}).count(),0);
 
 
@@ -674,13 +674,13 @@ try{
      await page.getByRole('button',{name:'Adventure',exact:true}).click();await page.locator('.scene-nav select').selectOption('0');
      const adventureEquipment=page.locator('.story-guide .scene-equipment-card');await assertView(adventureEquipment);assert.equal(await adventureEquipment.locator('.content-view-text').innerText(),'Revised fighter description.');
      await openNotes(adventureEquipment,'Imperial fighter');assert.equal(await notesModal.getByRole('textbox',{name:'GM-only information'}).inputValue(),'SECRET fighter notes');await closeNotes();
-     assert.equal(await page.getByRole('button',{name:'Activate ventures',exact:true}).count(),0,'No scene venture activation');
+     assert.equal(await page.getByRole('button',{name:'Open episode downtime',exact:true}).count(),0,'No scene venture activation');
      await page.locator('.scene-nav select').selectOption('2');
      const sceneDowntime=page.locator('.story-guide + details');
      assert.equal(await sceneDowntime.locator('summary').innerText(),'Episode resolution');
      if(!await sceneDowntime.evaluate(d=>d.open))await sceneDowntime.locator('summary').click();
-     const activate=sceneDowntime.getByRole('button',{name:'Activate ventures',exact:true});await activate.waitFor({state:'visible'});await activate.click();await chooseConfirmation('Activate');
-     await sceneDowntime.getByRole('button',{name:'Ventures activated ✓'}).waitFor({state:'visible'});assert(await sceneDowntime.getByRole('button',{name:'Ventures activated ✓'}).isDisabled());
+     const activate=sceneDowntime.getByRole('button',{name:'Open episode downtime',exact:true});await activate.waitFor({state:'visible'});await activate.click();await chooseConfirmation('Activate');
+     await sceneDowntime.getByRole('button',{name:'Downtime opened ✓'}).waitFor({state:'visible'});assert(await sceneDowntime.getByRole('button',{name:'Downtime opened ✓'}).isDisabled());
      await page.getByRole('button',{name:'Ventures',exact:true}).first().click();
      const ventures=page.locator('.app-panel').filter({has:page.getByRole('heading',{name:'Ventures',exact:true})});await ventures.locator('[data-venture-id="V-QA"]').waitFor({state:'visible'});
      await ventures.getByRole('combobox',{name:'Character',exact:true}).selectOption('PC01');assert.equal(await ventures.locator('[data-venture-id]').count(),1);
