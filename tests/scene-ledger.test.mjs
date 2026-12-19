@@ -1,0 +1,11 @@
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+const source=readFileSync(new URL('../cloud.html',import.meta.url),'utf8');
+const code=source.slice(source.indexOf('function sceneLedgerProgress('),source.indexOf('async function editSceneClock('));
+const progress=new Function(code+'\nreturn sceneLedgerProgress')();
+const shift=(id,delta)=>({id,delta});
+test('editing clock content preserves external progress',()=>assert.equal(progress(0,[shift('a',2)],[shift('a',2)],3,4),3));
+test('new shifts operate on current balance even when previous ledger reached its cap',()=>assert.equal(progress(0,[shift('a',4)],[shift('a',4),shift('b',1)],2,4),3));
+test('removing a ledger shift retains intervening progress',()=>assert.equal(progress(0,[shift('a',2)],[],3,4),1));
+test('new shifts cannot exceed clock size or fall below zero',()=>{assert.equal(progress(0,[],[shift('a',5)],3,4),4);assert.equal(progress(0,[],[shift('a',-5)],3,4),0)});

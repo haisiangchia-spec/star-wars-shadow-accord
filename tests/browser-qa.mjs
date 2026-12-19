@@ -71,7 +71,7 @@ shared.set('art:episode:E01',{kind:'illustration',title:'Adelphi',illustrationId
 const qaVentureCards=[{id:'V-QA',body:{title:'Repair contract',description:'An optional repair commission.',audience:'all',kind:'contract',tier:1,scenes:['E01-S03'],condition:'',condition_scene:''}},{id:'VT-QA',body:{title:'Personal outing',description:'Meet an old friend.',audience:'PC01',kind:'story',tier:1,scenes:['E01-S03'],condition:'Meet the friend',condition_scene:'E01-S01'}}].map(x=>({...x,original:structuredClone(x.body)}));
 const qaCycles=[],qaOffers=[],qaAttempts=[],qaUnlocks=[];
 function qaAddOffers(scene){for(const v of qaVentureCards.filter(x=>x.body.scenes.includes(scene)&&(!x.body.condition||qaUnlocks.some(u=>u.venture_id===x.id))))if(!qaOffers.some(o=>o.scene===scene&&o.venture_id===v.id))qaOffers.push({scene,venture_id:v.id,audience:v.body.audience,body:v.body})}
-db={rpc(name,args){if(name==='ensure_venture_cards')return Promise.resolve({data:null});if(name==='activate_episode_ventures'){const scene='E01-S03';if(!qaCycles.some(c=>c.episode===args.p_episode)){for(const c of qaCycles)c.active=false;qaCycles.push({episode:args.p_episode,scene,active:true});qaAddOffers(scene)}return Promise.resolve({data:{}})}if(name==='close_episode_ventures'){for(const c of qaCycles.filter(x=>x.episode===args.p_episode))c.active=false;return Promise.resolve({data:null})}if(name==='unlock_venture'){qaUnlocks.push({venture_id:args.p_venture});for(const c of qaCycles.filter(x=>x.active))qaAddOffers(c.scene);return Promise.resolve({data:null})}if(name==='venture_attempt_step'){if(!qaAttempts.some(a=>a.scene===args.p_scene&&a.venture_id===args.p_venture&&a.sheet_id===args.p_sheet))qaAttempts.push({scene:args.p_scene,venture_id:args.p_venture,sheet_id:args.p_sheet,status:'requested',net_cred:null});return Promise.resolve({data:{}})}if(name==='save_npc_relationships'){for(const x of args.p_changes)records.set('relationship:'+x.sheet+':'+args.p_npc,{sheet:x.sheet,npc:args.p_npc,trust:x.trust});return Promise.resolve({data:null})}throw Error('Unexpected RPC '+name)},from(t){const ventures={venture_cards:qaVentureCards,venture_cycles:qaCycles,venture_offers:qaOffers,venture_attempts:qaAttempts,venture_unlocks:qaUnlocks,venture_runs:[],downtime_intervals:[]};if(t in ventures)return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:structuredClone(ventures[t])}).then(resolve)}};if(t==='system_pressure'||t==='faction_status')return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:[]}).then(resolve)}};if(t==='character_sheets'||t==='investigation_knowledge'){return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:t==='character_sheets'?qaSheets:qaKnown}).then(resolve)}}}if(['reveals','gm_records','investigation_knowledge'].includes(t)){const map=t==='reveals'?shared:t==='gm_records'?records:new Map();let prefix='',ids=null;return {select(){return this},eq(){return this},like(k,v){prefix=v.replace('%','');return this},or(){return this},is(){return this},in(k,v){ids=v;return this},then(resolve){qaReadCalls.push({table:t,prefix,ids});return Promise.resolve({data:[...map].filter(([id])=>id.startsWith(prefix)&&(!ids||ids.includes(id))).map(([id,body])=>({id,body,recipient:null}))}).then(resolve)}}}return {select(){return this},eq(){return Promise.resolve({data:[{campaign_id:'fixture-campaign',role:'gm'}]})},in(){return Promise.resolve({data:[{id:'fixture-campaign',title:'The Last Directive'}]})}}}};
+db={rpc(name,args){if(name==='downtime_allowances')return Promise.resolve({data:qaSheets.map(s=>{const used=qaAttempts.filter(a=>a.sheet_id===s.id&&!a.paid&&qaCycles.some(c=>c.active&&c.scene===a.scene)).length;return {sheet_id:s.id,used,remaining:Math.max(0,2-used),cred:s.body.cred||0,paid:0}})});if(name==='ensure_venture_cards')return Promise.resolve({data:null});if(name==='activate_episode_ventures'){const scene='E01-S03';if(!qaCycles.some(c=>c.episode===args.p_episode)){for(const c of qaCycles)c.active=false;qaCycles.push({episode:args.p_episode,scene,active:true});qaAddOffers(scene)}return Promise.resolve({data:{}})}if(name==='close_episode_ventures'){for(const c of qaCycles.filter(x=>x.episode===args.p_episode))c.active=false;return Promise.resolve({data:null})}if(name==='unlock_venture'){qaUnlocks.push({venture_id:args.p_venture});for(const c of qaCycles.filter(x=>x.active))qaAddOffers(c.scene);return Promise.resolve({data:null})}if(name==='venture_attempt_step'){if(!qaAttempts.some(a=>a.scene===args.p_scene&&a.venture_id===args.p_venture&&a.sheet_id===args.p_sheet))qaAttempts.push({scene:args.p_scene,venture_id:args.p_venture,sheet_id:args.p_sheet,status:'requested',net_cred:null});return Promise.resolve({data:{}})}if(name==='save_npc_relationships'){for(const x of args.p_changes)records.set('relationship:'+x.sheet+':'+args.p_npc,{sheet:x.sheet,npc:args.p_npc,trust:x.trust});return Promise.resolve({data:null})}throw Error('Unexpected RPC '+name)},from(t){const ventures={venture_cards:qaVentureCards,venture_cycles:qaCycles,venture_offers:qaOffers,venture_attempts:qaAttempts,venture_unlocks:qaUnlocks,venture_runs:[],downtime_intervals:[]};if(t in ventures)return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:structuredClone(ventures[t])}).then(resolve)}};if(t==='system_pressure'||t==='faction_status')return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:[]}).then(resolve)}};if(t==='character_sheets'||t==='investigation_knowledge'){return {select(){return this},eq(){return this},then(resolve){return Promise.resolve({data:t==='character_sheets'?qaSheets:qaKnown}).then(resolve)}}}if(['reveals','gm_records','investigation_knowledge'].includes(t)){const map=t==='reveals'?shared:t==='gm_records'?records:new Map();let prefix='',ids=null;return {select(){return this},eq(){return this},like(k,v){prefix=v.replace('%','');return this},or(){return this},is(){return this},in(k,v){ids=v;return this},then(resolve){qaReadCalls.push({table:t,prefix,ids});return Promise.resolve({data:[...map].filter(([id])=>id.startsWith(prefix)&&(!ids||ids.includes(id))).map(([id,body])=>({id,body,recipient:null}))}).then(resolve)}}}return {select(){return this},eq(){return Promise.resolve({data:[{campaign_id:'fixture-campaign',role:'gm'}]})},in(){return Promise.resolve({data:[{id:'fixture-campaign',title:'The Last Directive'}]})}}}};
 user={id:'fixture-gm'};
 const qaPack={gmNoteAdditions:{'note:scene:E01-S01':'SECRET added scene context','note:material:npc-profile:N01':'SECRET dialogue starter'},factions:[{id:'FC01',title:'Campaign objective',size:8,completion:'Objective complete'}],organizations:[{id:'F01',title:'Example faction'}],characters:qaSheets.map(s=>({id:s.id,name:s.body.name})),episodes:[{id:'E01',title:"Dead Man's Cargo",gm:'SECRET GM overview',scenes:[
 {id:'E01-S01',title:'Adelphi briefing',player:'Recover authenticated records.',gm:'SECRET GM briefing',equipmentIllustrationIds:['sh05'],rumourIds:['RUM1'],characterIntroductions:{N01:'A New Republic officer.'}},
@@ -489,7 +489,10 @@ try{
      assert.equal(await module.locator('.module-chapter').first().locator(':scope > .publication-clocks').count(),0);
      await tower.getByRole('button',{name:'Edit Recover encrypted archive (4)',exact:true}).click();
      dialog=page.locator('dialog.execution-dialog');
-     await dialog.getByRole('combobox',{name:'Progress change',exact:true}).selectOption('2');await dialog.getByRole('textbox',{name:'Player-visible reason',exact:true}).fill('Confirmed archive progress');
+     await dialog.getByRole('button',{name:'Add recorded shift',exact:true}).click();
+     await dialog.getByRole('spinbutton',{name:'Segments',exact:true}).last().fill('2');
+     await dialog.getByRole('textbox',{name:'Recorded shift reason',exact:true}).last().fill('Confirmed archive progress');
+     await dialog.getByRole('switch',{name:'Activate clock',exact:true}).check();
      await dialog.getByRole('switch',{name:'Publish clock to all players'}).check();
      await dialog.getByRole('button',{name:'Save clock',exact:true}).click();await chooseConfirmation('Publish');
      await dialog.waitFor({state:'detached'});
@@ -500,7 +503,10 @@ try{
      assert.equal(await page.locator('.story-guide .scene-plot-card').count(),0);
      await page.getByRole('button',{name:'Edit Recover encrypted archive (4)',exact:true}).click();
      dialog=page.locator('dialog.execution-dialog');
-     await dialog.getByRole('combobox',{name:'Progress change',exact:true}).selectOption('2');await dialog.getByRole('textbox',{name:'Player-visible reason',exact:true}).fill('Confirmed archive progress');
+     await dialog.getByRole('button',{name:'Add recorded shift',exact:true}).click();
+     await dialog.getByRole('spinbutton',{name:'Segments',exact:true}).last().fill('2');
+     await dialog.getByRole('textbox',{name:'Recorded shift reason',exact:true}).last().fill('Confirmed archive progress');
+     await dialog.getByRole('switch',{name:'Activate clock',exact:true}).check();
      await dialog.getByRole('button',{name:'Save clock',exact:true}).click();await chooseConfirmation('Save & publish');
      await dialog.waitFor({state:'detached'});
      const state=await page.evaluate(()=>window.qaRecords());
@@ -508,7 +514,7 @@ try{
      assert.equal(state.shared['tracker:scene:E01-C02'].consequences[0].text,'Unlock C001');assert.equal(state.shared['tracker:scene:E01-C02'].shifts.length,2);assert.equal(state.shared['tracker:scene:E01-C02'].shifts[0].reason,'Confirmed archive progress');
      await page.getByText('Triggered: Unlock C001',{exact:true}).waitFor();
      await page.getByRole('button',{name:'Edit Recover encrypted archive (4)',exact:true}).click();
-     const trackerDialog=page.getByRole('dialog',{name:'Recover encrypted archive'});
+     const trackerDialog=page.getByRole('dialog',{name:'Recover encrypted archive (E01-S03)',exact:true});
      await trackerDialog.getByRole('textbox',{name:'Consequence',exact:true}).fill('The archive is ready.');
      await trackerDialog.getByRole('button',{name:'Save clock',exact:true}).click();await chooseConfirmation('Save & publish');await trackerDialog.waitFor({state:'detached'});
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['tracker:scene:E01-C02'].consequences[0].text,'The archive is ready.');
@@ -523,15 +529,15 @@ try{
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['tracker:scene:E01-C02'].consequences[0].text,'The archive is ready.');
      const sceneClock=page.locator('.story-guide [data-tracker-id="scene:E01-C02"]');
      assert.equal(await sceneClock.locator('.scene-card-art svg').count(),1);
-     assert.equal(await sceneClock.locator('.content-view-title').innerText(),'Recover encrypted archive');
-     await sceneClock.getByRole('switch',{name:'Activate Recover encrypted archive'}).click();await chooseConfirmation('Deactivate');
-     await sceneClock.getByRole('switch',{name:'Activate Recover encrypted archive'}).waitFor();
+     assert.equal(await sceneClock.locator('.content-view-title').innerText(),'Recover encrypted archive (E01-S03)');
+     await sceneClock.getByRole('switch',{name:'Activate Recover encrypted archive (E01-S03)'}).click();await chooseConfirmation('Deactivate');
+     await sceneClock.getByRole('switch',{name:'Activate Recover encrypted archive (E01-S03)'}).waitFor();
      await page.waitForFunction(()=>window.qaRecords().private['clock:E01-C02'].ticks===null);
      assert.equal((await page.evaluate(()=>window.qaRecords())).shared['clock:E01-C02'].text,'4/4');
-     await sceneClock.getByRole('switch',{name:'Activate Recover encrypted archive'}).click();await chooseConfirmation('Activate');
+     await sceneClock.getByRole('switch',{name:'Activate Recover encrypted archive (E01-S03)'}).click();await chooseConfirmation('Activate');
      await page.waitForFunction(()=>window.qaRecords().private['clock:E01-C02'].ticks===4);
-     await sceneClock.getByRole('button',{name:'GM notes: Recover encrypted archive'}).click();
-     const clockNotes=page.getByRole('dialog',{name:'GM Notes · Recover encrypted archive'});
+     await sceneClock.getByRole('button',{name:'GM notes: Recover encrypted archive (E01-S03)'}).click();
+     const clockNotes=page.getByRole('dialog',{name:'GM Notes · Recover encrypted archive (E01-S03)'});
      await clockNotes.getByRole('button',{name:'Edit',exact:true}).click();
      await clockNotes.getByRole('textbox',{name:'GM-only information'}).fill('**Study** — Verify the records.\n**Hack** — Access the archive.\n\nSECRET clock note');
      await clockNotes.getByRole('button',{name:'Save GM notes'}).click();

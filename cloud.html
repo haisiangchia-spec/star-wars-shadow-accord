@@ -1257,10 +1257,10 @@ async function sceneClockSnapshot(ep,sc,c,scope){
  const cfg=trackerConfig(spec,saved||{...trackerDefaults(spec),title:clockReferenceTitle(current?.title||pub?.title||spec.title,ep.id,scope==='episode'?null:sc?.id),description:current?.description||pub?.description||spec.description,published:!!pub});
  return {id,spec,cfg,current,pub,saved,state,ticks:current?.ticks??null,retained:current?.ticks??current?.retainedTicks??0,progressNotes:current?.progressNotes??pub?.progressNotes??''}
 }
-async function persistSceneClock(ep,sc,c,snap,value,active,progress,notes,shift=null){
+async function persistSceneClock(ep,sc,c,snap,value,active,progress,notes,shift=null,ledgerState={}){
  const {id,spec,current,pub}=snap;const ticks=active?progress:null;
  await put('gm_records',trackerConfigKey(spec.key),validateTracker(value));
- await put('gm_records',id,{...current,ticks,retainedTicks:progress,title:value.title,description:value.description,progressNotes:notes,...(shift?{shiftReference:shift.reference,shiftReason:shift.reason,shiftNonce:crypto.randomUUID()}: {})});
+ await put('gm_records',id,{...current,ticks,retainedTicks:progress,title:value.title,description:value.description,progressNotes:notes,...ledgerState,...(shift?{shiftReference:shift.reference,shiftReason:shift.reason,shiftNonce:crypto.randomUUID()}: {})});
  if(value.published)await put('reveals',id,releaseStamp({kind:'clock',scope:spec.scope,episode:ep.id,order:spec.scope==='episode'?0:ep.scenes.indexOf(sc)+1,title:value.title,text:progress+'/'+c.size,active,description:value.description,progressNotes:notes}),{recipient:null});
  else if(pub)await removeReveal(id);
  markActivity(ep,sc,'Clock updated: '+value.title);refreshStrategyTrackers();refreshExecutionViews()
@@ -1275,6 +1275,14 @@ function clockInline(parent,ep,sc,c,scope='scene'){
  actions.append(iconButton('Edit '+c.title+' ('+c.size+')','edit',()=>editSceneClock(ep,sc,c,scope)),trackerNotesButton(spec,cfg.title));
  };card.executionRefresh().catch(()=>card.textContent='Clock status unavailable')
 }
+function sceneLedgerProgress(baseline,original,edited,retained,size){
+ const clamp=n=>Math.max(0,Math.min(size,n));
+ const replay=(items,start)=>items.reduce((n,x)=>clamp(n+Number(x.delta||0)),start);
+ // Appending shifts starts from current progress, including any intervening prepared shifts.
+ const existing=edited.filter(x=>original.some(o=>o.id===x.id)),added=edited.filter(x=>!original.some(o=>o.id===x.id));
+ const adjusted=clamp(retained+replay(existing,baseline)-replay(original,baseline));
+ return replay(added,adjusted);
+}
 async function editSceneClock(ep,sc,c,scope='scene'){
  const snap=await sceneClockSnapshot(ep,sc,c,scope),{cfg,spec,state}=snap;
  const {d,body}=executionDialog(cfg.title);d.classList.add('tracker-editor');body.dataset.mode='edit';
@@ -1282,7 +1290,8 @@ async function editSceneClock(ep,sc,c,scope='scene'){
  // Legacy progress is the starting balance; all subsequent changes come from recorded shifts.
  const baseline=Number.isFinite(Number(snap.current?.shiftLedgerBase))?Number(snap.current.shiftLedgerBase):snap.retained;
  let ledger=(snap.current?.shiftLedger||[]).map(x=>({...x}));
- const value=()=>ledger.reduce((n,x)=>Math.max(0,Math.min(c.size,n+Number(x.delta||0))),baseline);
+ const originalLedger=snap.current?.shiftLedger||[];
+ const value=()=>sceneLedgerProgress(baseline,originalLedger,ledger,snap.retained,c.size);
  const graph=E('div');body.append(graph);
  const act=draftSwitch(body,'Activate clock',active,{on:'Active',off:'Inactive'});
  const draw=()=>{graph.replaceChildren(progressClock(cfg.title,value(),c.size,{dormant:!active}));act.checked=active;act.updateCaption?.()};
@@ -1310,8 +1319,10 @@ async function editSceneClock(ep,sc,c,scope='scene'){
   if(JSON.stringify(fresh.saved)!==JSON.stringify(snap.saved)||JSON.stringify(fresh.current)!==JSON.stringify(snap.current))throw Error('Clock changed elsewhere. Reopen before saving.');
   const finalLedger=revert?(snap.current?.shiftLedger||[]):ledger;
   const finalProgress=revert?snap.retained:value();
-  await persistSceneClock(ep,sc,c,snap,next,revert?snap.ticks!==null:active,finalProgress,revert?snap.progressNotes:extra.notes.value.trim());
-  if(!revert)await put('gm_records',snap.id,{...snap.current,ticks:active?finalProgress:null,retainedTicks:finalProgress,title:next.title,description:next.description,progressNotes:extra.notes.value.trim(),shiftLedgerBase:baseline,shiftLedger:finalLedger});
+  const changed=finalLedger.filter(x=>!originalLedger.some(o=>JSON.stringify(o)===JSON.stringify(x)));
+  const removed=originalLedger.filter(x=>!finalLedger.some(o=>o.id===x.id));
+  const change=(finalProgress!==snap.retained||active!==(snap.ticks!==null))&&!revert?{reference:changed.map(x=>x.reference).filter(Boolean).join('; ')||sc?.id||ep.id,reason:[...changed.map(x=>x.reason),...removed.map(x=>'Removed: '+x.reason)].filter(Boolean).join('; ')||'Clock activation updated'}:null;
+  await persistSceneClock(ep,sc,c,snap,next,revert?snap.ticks!==null:active,finalProgress,revert?snap.progressNotes:extra.notes.value.trim(),change,revert?{}:{shiftLedgerBase:baseline,shiftLedger:finalLedger});
   d.close()
  },parent=>{parent.append(E('label','Player-visible progress notes'));const notes=T(parent,snap.progressNotes);notes.rows=3;notes.setAttribute('aria-label','Player-visible progress notes');const publish=draftSwitch(parent,'Publish clock to all players',cfg.published);return {notes,publish}})
 }
