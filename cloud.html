@@ -147,51 +147,69 @@ function ensureVentureCards(){
 function ventureAudience(a,slots=[]){return a==='all'?'All characters':pcSlotLabel(slots.find(x=>x.id===a)||{id:a})}
 function ventureSceneName(id){return (pack?.episodes||[]).flatMap(e=>e.scenes.map(s=>({id:s.id,title:e.id+' · '+s.title}))).find(s=>s.id===id)?.title||id}
 function ventureRefresh(){if(navGroup==='port')return venturePanelRefresh?.();const p=[...app.querySelectorAll('.app-panel')].find(e=>e.querySelector('h2')?.textContent==='Ventures');if(p)p.dataset.refreshNeeded='true'}
-function ventureProgramRows(body,scope){return [{action:'activate',reference:'Episode downtime',reason:body.condition||'GM activates eligible ventures'},...(scope==='campaign'?[[1,'1–3: limited progress with a setback'],[2,'4–5: progress with a complication'],[3,'6: full success'],[5,'Critical: exceptional progress']]:[[1,'1–3: limited progress with a setback'],[2,'4–5: progress with a complication'],[4,'6 or critical: complete the objective']]).map(([delta,reason])=>({action:'shift',delta,reference:'Confirmed venture check',reason}))]}
+function ventureProgramRows(body,scope){return (scope==='campaign'?[[1,'1–3: limited progress with a setback'],[2,'4–5: progress with a complication'],[3,'6: full success'],[5,'Critical: exceptional progress']]:[[1,'1–3: limited progress with a setback'],[2,'4–5: progress with a complication'],[4,'6 or critical: complete the objective']]).map(([delta,reason])=>({action:'shift',delta,reference:'Confirmed venture check',reason}))}
 function ventureNarrativeKey(id,scope,scene){return 'venture-manual-consequences:'+id+':'+(scope==='campaign'?'campaign':scene||'unassigned')}
-function ventureRewardText(reward){return [reward.cred?reward.cred+' Cred per contributor':'',reward.asset,reward.achievement].filter(Boolean).join(' · ')||'Complete the objective'}
+function ventureEligibilityRows(body){
+ const episodes=[...new Set((body.scenes||[]).map(id=>id.split('-S')[0]))];
+ return [{reference:episodes.length?episodes.join(', '):'No assigned episodes',reason:body.hub?'At '+body.hub:'Episode downtime'},...(body.condition?[{reference:body.condition_scene||'No scene assigned',reason:body.condition}]:[])];
+}
+function ventureGMNotes(body){
+ return [cleanClockGuidance(body.gm_notes||''),body.actions?'Suggested approaches: '+body.actions:'',body.days?'Suggested duration: '+body.days:'',body.risk?'Possible complications: '+body.risk:'',body.kind?'Original venture type: '+(body.kind==='contract'?'Cred venture'+(body.tier?' (tier '+body.tier+')':''):'Story venture')+' (reference only)':''].filter(Boolean).join('\n\n');
+}
+function ventureConsequenceRows(clock,size){
+ const items=[...(clock.cred?[{id:'cred',text:'Cred award · '+clock.cred+' Cred per contributor'}]:[]),...(clock.asset?[{id:'asset',text:'Equipment / asset award · '+clock.asset}]:[]),...(clock.achievement?[{id:'achievement',text:'Personal achievement award · '+clock.achievement}]:[]),...(clock.effects||[]).map((e,i)=>({id:'effect:'+i,text:'Linked clock shift · '+(e.title||e.target)+' '+signedResolution(e.delta)}))];
+ return (items.length?items:[{id:'complete',text:'Complete the objective'}]).map(item=>({...item,at:size,direction:'up',share:true}));
+}
 function ventureEditorModel(body){
  const clock=body.clock||{scope:'downtime',size:4,cred:0,asset:'',achievement:'',effects:[]},reward={cred:Number(clock.cred||0),asset:clock.asset||'',achievement:clock.achievement||''};
- return {title:body.title,description:body.description,min:0,max:clock.size,published:clock.published!==false,programmedShifts:clock.programmedShifts??ventureProgramRows(body,clock.scope),
- rules:[{id:'complete',at:clock.size,direction:'up',text:ventureRewardText(reward),share:true,reward,effects:(clock.effects||[]).map(e=>({target:'personal:'+e.target,delta:e.delta,title:e.title||''}))}],
- details:{scope:clock.scope,audience:body.audience||'all',scenes:[...(body.scenes||[])],condition:body.condition||'',condition_scene:body.condition_scene||'',hub:body.hub||'',days:body.days||'',actions:body.actions||'',risk:body.risk||'',kind:body.kind||'story'}}
+ return {title:body.title,description:body.description,min:0,max:clock.size,published:clock.published!==false,programmedShifts:(clock.programmedShifts??ventureProgramRows(body,clock.scope)).filter(x=>x.action!=='activate'),
+ rules:[{id:'complete',at:clock.size,direction:'up',text:'Complete the objective',share:true,reward,effects:(clock.effects||[]).map(e=>({target:'personal:'+e.target,delta:e.delta,title:e.title||''}))}],
+ details:{scope:clock.scope,audience:body.audience||'all',scenes:[...(body.scenes||[])],condition:body.condition||'',condition_scene:body.condition_scene||'',hub:body.hub||''}}
 }
-function ventureEditorExtras(parent,model,slots){
- const d=model.details,group=E('div');group.className='tracker-rule';
- group.append(E('p',d.scope==='campaign'?'Campaign clock':'Episode downtime clock'));
- const audience=dropdown(group,'Eligible characters',['all','PC01','PC02','PC03']);for(const o of audience.options)o.textContent=ventureAudience(o.value,slots);audience.value=d.audience;
- const conditionOptions=(pack.episodes||[]).flatMap(e=>e.scenes.map(s=>s.id)),sceneOptions=(pack.episodes||[]).map(e=>e.scenes.at(-1)?.id).filter(Boolean),episodeName=id=>pack.episodes.find(e=>e.scenes.at(-1)?.id===id)?.title||ventureSceneName(id);
- group.append(E('label','Available episodes'));const scenes=E('div');scenes.className='venture-episode-options';group.append(scenes);const boxes=[];
+function ventureEligibilityEditor(section,model){
+ const d=model.details,entry=E('div');entry.className='tracker-rule';section.append(entry);
+ entry.append(E('strong','Eligible during downtime'));
+ const hub=I(entry,'Location (optional)','text',d.hub);
+ const conditionOptions=(pack.episodes||[]).flatMap(e=>e.scenes.map(s=>s.id)),sceneOptions=(pack.episodes||[]).map(e=>e.scenes.at(-1)?.id).filter(Boolean),episodeName=id=>{const ep=pack.episodes.find(e=>e.scenes.at(-1)?.id===id);return ep?ep.id+' · '+ep.title:ventureSceneName(id)};
+ entry.append(E('label','Eligible episodes'));const scenes=E('div');scenes.className='venture-episode-options';entry.append(scenes);const boxes=[];
  for(const id of sceneOptions){const row=E('label',episodeName(id)),box=E('input');box.type='checkbox';box.checked=d.scenes.includes(id);row.prepend(box);scenes.append(row);boxes.push({id,box})}
- const condition=I(group,'Unlock condition','text',d.condition),conditionScene=dropdown(group,'Condition scene',['',...conditionOptions]);for(const o of conditionScene.options)o.textContent=o.value?ventureSceneName(o.value):'Not assigned';conditionScene.value=d.condition_scene;
- const eligibility=collapsible(parent,'Venture eligibility',[group]);eligibility.className='venture-editor-extra';
- const details=E('div');details.className='tracker-rule';
- const hub=I(details,'Location','text',d.hub),days=I(details,'Duration','text',d.days),actions=I(details,'Suggested actions','text',d.actions),risk=I(details,'Risk','text',d.risk),kind=dropdown(details,'Type',['contract','story']);kind.value=d.kind;for(const o of kind.options)o.textContent=o.value==='contract'?'Cred venture':'Story venture';
- const metadata=collapsible(parent,'Venture details',[details]);metadata.className='venture-editor-extra';
- return {read:()=>({...d,audience:audience.value,scenes:[...new Set([...boxes.filter(x=>x.box.checked).map(x=>x.id),...d.scenes.filter(id=>!sceneOptions.includes(id))])],condition:condition.value.trim(),condition_scene:conditionScene.value,hub:hub.value.trim(),days:days.value.trim(),actions:actions.value.trim(),risk:risk.value.trim(),kind:kind.value})}
+ const prerequisite=E('div');prerequisite.className='tracker-rule';section.append(prerequisite);prerequisite.append(E('strong','Eligible once condition is fulfilled'));
+ const conditionScene=dropdown(prerequisite,'Scene / episode reference',['',...conditionOptions]);for(const o of conditionScene.options)o.textContent=o.value?ventureSceneName(o.value):'Not assigned';conditionScene.value=d.condition_scene;
+ const condition=T(prerequisite,d.condition);condition.rows=2;condition.setAttribute('aria-label','Eligibility condition');
+ return {read:()=>({scenes:[...new Set([...boxes.filter(x=>x.box.checked).map(x=>x.id),...d.scenes.filter(id=>!sceneOptions.includes(id))])],condition:condition.value.trim(),condition_scene:conditionScene.value,hub:hub.value.trim()})};
+}
+function ventureEditorExtras(parent,model,slots,hasHistory,program){
+ const d=model.details;
+ const audience=dropdown(parent,'Eligible characters',['all','PC01','PC02','PC03']);for(const o of audience.options)o.textContent=ventureAudience(o.value,slots);audience.value=d.audience;
+ const label=E('label',' Repeatable');const repeatable=E('input');repeatable.type='checkbox';repeatable.checked=d.scope==='downtime';repeatable.disabled=hasHistory;repeatable.setAttribute('aria-label','Repeatable');label.prepend(repeatable);parent.append(label);
+ if(!hasHistory){let scope=d.scope;const drafts=new Map();repeatable.addEventListener('change',()=>{drafts.set(scope,program());scope=repeatable.checked?'downtime':'campaign';program.replace(drafts.get(scope)??ventureProgramRows({},scope))})}
+ if(hasHistory)parent.append(E('small','Repeatability cannot change after a venture has been offered.'));
+ return {read:()=>({scope:repeatable.checked?'downtime':'campaign',audience:audience.value})}
 }
 function ventureRewardFields(card,rule,redraw){
  const reward=rule.reward;
- const fields=[['cred','Cred per contributor','number'],['asset','Equipment / asset','text'],['achievement','Personal achievement','text']];
+ const fields=[['cred','Automatic Cred award · per contributor','number'],['asset','Automatic equipment / asset award','text'],['achievement','Automatic personal achievement award','text']];
  for(const [key,label,type] of fields){if(!reward[key])continue;const row=E('div');row.className='tracker-rule-fields';const field=I(row,label,type,String(reward[key]));if(type==='number'){field.min=0;field.max=10;field.step=1}
  field.oninput=()=>{reward[key]=type==='number'?Number(field.value):field.value.trim()};row.append(iconButton('Remove '+label.toLowerCase(),'close',()=>{reward[key]=type==='number'?0:'';redraw()}));card.append(row)}
- if(!reward.cred&&!reward.asset&&!reward.achievement)card.append(E('p','No programmed rewards.'));
+ if(!reward.cred&&!reward.asset&&!reward.achievement&&!rule.effects.length)card.append(E('p','Complete the objective'));
 }
 function ventureEditCard(record,slots,active,refresh){
- const old=record.body,original=record.original||old,cfg=ventureEditorModel(old),initial=ventureEditorModel(original);
+ const old=record.body,original=record.original||old,cfg=ventureEditorModel(old),initial=ventureEditorModel(original),hasHistory=!!record.latest||!!record.offer;
  const {d,body}=executionDialog(cfg.title);d.classList.add('tracker-editor');body.dataset.mode='edit';
  const linkTargets=[...new Map([...(pack.personalClocks||[]).filter(t=>cfg.details.audience==='all'||t.sheet===cfg.details.audience).map(t=>({key:'personal:'+t.id,title:t.title})),...cfg.rules[0].effects.map(e=>({key:e.target,title:(pack.personalClocks||[]).find(t=>'personal:'+t.id===e.target)?.title||e.title||e.target}))].map(t=>[t.key,t])).values()];
  const spec={key:'venture:'+record.id,group:'Ventures',min:0,max:cfg.max,linkTargets},snapshot=record.offer?.body||(cfg.details.scope==='campaign'?record.latest?.body:null)||{},fired={complete:snapshot.clock_completed||snapshot.clock_rewards_granted?1:0};
- const comparable=x=>JSON.stringify({title:x.title.trim(),description:x.description.trim(),programmedShifts:x.programmedShifts.map(p=>({...p,reference:String(p.reference||'').trim(),reason:String(p.reason||'').trim()})),details:{...x.details,scenes:[...x.details.scenes].sort()},reward:x.rules[0].reward,effects:x.rules[0].effects.map(e=>({target:e.target,delta:e.delta}))});
+ const comparable=x=>JSON.stringify({title:x.title.trim(),description:x.description.trim(),programmedShifts:x.programmedShifts.map(p=>({...p,reference:String(p.reference||'').trim(),reason:String(p.reason||'').trim()})),details:{scope:x.details.scope,audience:x.details.audience,scenes:[...x.details.scenes].sort(),condition:x.details.condition,condition_scene:x.details.condition_scene,hub:x.details.hub},reward:x.rules[0].reward,effects:x.rules[0].effects.map(e=>({target:e.target,delta:e.delta}))});
  function validate(value){
   if(!value.title||!value.description)throw Error('Title and description are required');
+  if(hasHistory&&value.details.scope!==cfg.details.scope)throw Error('Repeatability cannot change after a venture has been offered');
   if(value.details.condition&&value.details.scenes.length&&!value.details.condition_scene)throw Error('Assign the scene where the condition can be fulfilled');
   const reward=value.rules[0].reward;if(!Number.isInteger(reward.cred)||reward.cred<0||reward.cred>10)throw Error('Cred per contributor must be a whole number between 0 and 10');
   return value
  }
  function toBody(value,revert){
   const rule=value.rules[0],{scope,...details}=value.details,clock={...old.clock,scope,size:cfg.max,published:cfg.published,cred:rule.reward.cred,asset:rule.reward.asset,achievement:rule.reward.achievement,effects:rule.effects.map(e=>({target:e.target.slice(9),delta:e.delta,title:linkTargets.find(t=>t.key===e.target)?.title||e.title||e.target.slice(9)}))};
-  if(revert){if(original.clock?.programmedShifts===undefined)delete clock.programmedShifts;else clock.programmedShifts=value.programmedShifts}
+  if(revert){if(original.clock?.programmedShifts===undefined||scope!==initial.details.scope)delete clock.programmedShifts;else clock.programmedShifts=value.programmedShifts}
+  else if(scope!==cfg.details.scope&&JSON.stringify(value.programmedShifts)===JSON.stringify(ventureProgramRows(old,scope)))delete clock.programmedShifts;
   else if(old.clock?.programmedShifts!==undefined||JSON.stringify(value.programmedShifts)!==JSON.stringify(cfg.programmedShifts))clock.programmedShifts=value.programmedShifts;
   return {...old,...details,title:value.title,description:value.description,clock}
  }
@@ -199,7 +217,7 @@ function ventureEditCard(record,slots,active,refresh){
   if((active||cfg.published)&&!await publicationConfirm(revert?'Revert published clock?':'Save published clock?',revert?'Restore the original venture content while preserving progress and publication? Eligibility changes apply at the next activation.':'Save these changes and update the active player-facing card? Eligibility changes apply at the next activation.',revert?'Revert':'Save'))return;
   check(await db.rpc('save_venture_card',{p_campaign:cid(),p_venture:record.id,p_body:toBody(value,revert)}));
   d.close();await refresh();refreshExecutionViews()
- },parent=>ventureEditorExtras(parent,cfg,slots),{original:initial,consequences:{fixed:true,renderPayload:ventureRewardFields,effectChoices:[-3,-2,-1,1,2,3],allowUnfinished:false},readExtra:extra=>({details:extra.read()}),changed:(x,y)=>comparable(x)!==comparable(y),validate,restore:(current,prepared)=>({...prepared,published:current.published})})
+ },(parent,program)=>ventureEditorExtras(parent,cfg,slots,hasHistory,program),{original:initial,eligibility:section=>ventureEligibilityEditor(section,cfg),consequences:{fixed:true,renderPayload:ventureRewardFields,effectLabel:'Automatic linked clock shift',effectChoices:[-3,-2,-1,1,2,3],allowUnfinished:false},readExtra:(extra,eligibility)=>({details:{...eligibility.read(),...extra.read()}}),changed:(x,y)=>comparable(x)!==comparable(y),validate,restore:(current,prepared)=>({...prepared,published:current.published,programmedShifts:hasHistory&&current.details.scope!==prepared.details.scope?ventureProgramRows(old,current.details.scope):prepared.programmedShifts,details:{...prepared.details,scope:hasHistory?current.details.scope:prepared.details.scope}})})
 }
 function recordVentureProgress(record,slots,refresh){
  const offer=record.offer||record.latest,scene=offer?.scene||'',scope=record.body.clock?.scope||offer?.body.clock_scope||'downtime',eligible=!!record.offer;
@@ -254,14 +272,14 @@ async function venturePanel(isGM){
  for(const x of match.sort((a,b)=>a.body.title.localeCompare(b.body.title,undefined,{sensitivity:'base'}))){
   const b=x.offer?.body||x.body,card=E('article');card.className='journal-card tracker-card venture-card';card.dataset.ventureId=x.id;card.tabIndex=-1;grid.append(card);
   const cfg=x.body.clock||{},snapshot=x.offer?.body||(cfg.scope==='campaign'?x.latest?.body:null)||{},scope=cfg.scope||snapshot.clock_scope||'downtime',size=cfg.size||snapshot.clock_size||4,active=!!x.offer&&snapshot.clock_active!==false&&!snapshot.clock_completed,complete=!!snapshot.clock_completed;
-  const planned=cfg.programmedShifts??ventureProgramRows(x.body,scope),manualConsequences=isGM&&(x.offer||scope==='campaign')?(manualNarratives.get(ventureNarrativeKey(x.id,scope,x.offer?.scene||x.latest?.scene))||[]):[];
-  const rewardText=[cfg.cred?cfg.cred+' Cred per contributor':'',cfg.asset,cfg.achievement,...(cfg.effects||[]).map(e=>e.title+' '+signedResolution(e.delta))].filter(Boolean).join(' · ')||'Complete the objective';
-  trackerCardContent(card,{title:b.title,description:b.description,value:snapshot.clock_value||0,min:0,max:size,active:active||complete,omitCoverage:true,plannedShifts:planned,shifts:snapshot.clock_shifts||[],consequences:snapshot.clock_consequences||[],manualConsequences,progressNotes:(scope==='campaign'?'Campaign venture':'Downtime clock')+' · '+ventureAudience(b.audience,slots)},isGM?[{id:'complete',at:size,direction:'up',text:rewardText,share:true}]:null,{complete:complete||snapshot.clock_rewards_granted?1:0});
+  const planned=(cfg.programmedShifts??ventureProgramRows(x.body,scope)).filter(p=>p.action!=='activate'),manualConsequences=isGM&&(x.offer||scope==='campaign')?(manualNarratives.get(ventureNarrativeKey(x.id,scope,x.offer?.scene||x.latest?.scene))||[]):[];
+  const rules=ventureConsequenceRows(cfg,size),fired=Object.fromEntries(rules.map(r=>[r.id,complete||snapshot.clock_rewards_granted?1:0]));
+  trackerCardContent(card,{title:b.title,description:b.description,value:snapshot.clock_value||0,min:0,max:size,active:active||complete,omitCoverage:true,eligibility:isGM?ventureEligibilityRows(x.body):null,plannedShifts:planned,shifts:snapshot.clock_shifts||[],consequences:snapshot.clock_consequences||[],manualConsequences,progressNotes:(scope==='campaign'?'Non-repeatable':'Repeatable')+' · '+ventureAudience(b.audience,slots)},isGM?rules:null,fired);
   const row=E('div');row.className='publication-actions';card.append(row);
   if(isGM){const toggle=async(active,published)=>{check(await db.rpc('venture_clock_toggle',{p_campaign:cid(),p_scene:cycle?.scene||'',p_venture:x.id,p_active:active,p_published:published}));await refresh(true)};
     publicationSwitch(row,'Publish '+b.title,()=>cfg.published!==false,async on=>{if(!on&&!await publicationConfirm('Unpublish venture?','Hide this venture from eligible players.','Unpublish'))return;await toggle(null,on)});
     clockActivationSwitch(row,b.title,()=>active,async on=>{if(on)return recordVentureProgress(x,slots,()=>refresh(true));if(await publicationConfirm('Pause venture?','Pause this venture without losing progress?','Pause'))await toggle(false,null)},!x.offer||complete);
-    row.append(iconButton('Edit '+b.title,'edit',()=>ventureEditCard(x,slots,!!x.offer,()=>refresh(true))),iconButton('Add clock event for '+b.title,'plus',()=>recordVentureProgress(x,slots,()=>refresh(true))),iconButton('GM notes: '+b.title,'lock',()=>openMaterialNotes({privateKey:'note:venture:'+x.id,formatClockNotes:true,prepared:cleanClockGuidance(x.body.gm_notes||'')||[b.actions?'Suggested tests / approaches: '+b.actions:'',b.risk?'Possible complications: '+b.risk:''].filter(Boolean).join('\\n\\n')},b.title)));
+    row.append(iconButton('Edit '+b.title,'edit',()=>ventureEditCard(x,slots,!!x.offer,()=>refresh(true))),iconButton('Add clock event for '+b.title,'plus',()=>recordVentureProgress(x,slots,()=>refresh(true))),iconButton('GM notes: '+b.title,'lock',()=>openMaterialNotes({privateKey:'note:venture:'+x.id,formatClockNotes:true,prepared:ventureGMNotes(x.body)},b.title)));
   }
   if(x.offer){
    const eligible=slots.filter(s=>b.audience==='all'||s.id===b.audience);
@@ -307,6 +325,7 @@ function trackerGraphic(body){
 function manualShiftText(x){const action=x.activated?'Activation'+(x.delta?' · '+signedResolution(x.delta):''):'Shift '+signedResolution(x.delta);return 'Manual progress record · '+action+(x.reference?' · '+x.reference:'')+(x.reason?' — '+x.reason:'')}
 function manualConsequenceText(x){return 'Manual progress record · Consequence'+(x.reference?' · '+x.reference:'')+(x.text?' — '+x.text:'')}
 function trackerShiftSection(card,body,gm){
+ if(body.eligibility?.length){const section=E('div');section.className='tracker-consequences';section.append(E('strong','Eligibility'));for(const item of body.eligibility){const line=E('div','Programmed · Eligible · '+item.reference+' — '+item.reason);line.className='tracker-threshold';section.append(line)}card.append(section)}
  const history=body.shifts||[],planned=gm?(body.plannedShifts||[]):[];if(!gm&&!history.length)return;
  const list=E('div');list.className='tracker-consequences tracker-shifts';list.append(E('strong','Shifts'));
  const recorded=x=>{const line=E('div');line.className=x.manual?'tracker-threshold tracker-manual-record':'tracker-consequence';line.textContent=x.manual?manualShiftText(x):'Recorded · '+(x.activated?'Activated'+(x.delta?' · '+signedResolution(x.delta):''):x.delta?signedResolution(x.delta):'Activated')+(x.reference?' · '+x.reference:'')+(x.reason?' — '+x.reason:'');list.append(line)};
@@ -357,7 +376,7 @@ function trackerConsequenceEditor(parent,spec,config,fired={},options={}){
   const label=E('label',' Auto-publish when reached');const share=E('input');share.type='checkbox';share.checked=rule.share;share.disabled=!!options.fixed;share.onchange=()=>rule.share=share.checked;label.prepend(share);card.append(label);
   if(spec.linkTargets?.length){
    rule.effects=rule.effects||[];
-   for(const effect of rule.effects){const effectRow=E('div');effectRow.className='tracker-rule-fields';const target=dropdown(effectRow,'Automatically shift',spec.linkTargets.map(t=>t.key));for(const o of target.options)o.textContent=spec.linkTargets.find(t=>t.key===o.value)?.title||o.value;target.value=effect.target;const campaign=spec.group==='Campaign clocks'||spec.strategic,personal=spec.group==='Personal quests'&&!spec.strategic;const delta=dropdown(effectRow,'Change',[]);const label=E('label',' Only while unfinished'),gate=E('input');gate.type='checkbox';gate.checked=!!effect.unfinished;gate.onchange=()=>effect.unfinished=gate.checked;label.prepend(gate);if(options.allowUnfinished!==false)effectRow.append(label);function effectOptions(){const relationship=effect.target.startsWith('relationship:'),choices=options.effectChoices||(relationship?[-2,-1,1,2]:campaign||personal?[-3,-2,-1,1,2,3,5,'activate']:[-3,-2,-1,1,2,3,5]);delta.replaceChildren(...choices.map(v=>{const o=E('option',v==='activate'?'Activate':signedResolution(v));o.value=String(v);return o}));let selected=effect.action==='activate'?'activate':String(effect.delta);if(!choices.map(String).includes(selected)){selected='1';delete effect.action;effect.delta=1}delta.value=selected;label.hidden=relationship;if(relationship){delete effect.unfinished;gate.checked=false}}target.onchange=()=>{effect.target=target.value;effectOptions()};delta.onchange=()=>{if(delta.value==='activate'){effect.action='activate';delete effect.delta}else{delete effect.action;effect.delta=Number(delta.value)}};effectOptions();effectRow.append(iconButton('Remove linked shift','close',()=>{rule.effects=rule.effects.filter(e=>e!==effect);draw()}));card.append(effectRow)}
+   for(const effect of rule.effects){const effectRow=E('div');effectRow.className='tracker-rule-fields';const target=dropdown(effectRow,options.effectLabel||'Automatically shift',spec.linkTargets.map(t=>t.key));for(const o of target.options)o.textContent=spec.linkTargets.find(t=>t.key===o.value)?.title||o.value;target.value=effect.target;const campaign=spec.group==='Campaign clocks'||spec.strategic,personal=spec.group==='Personal quests'&&!spec.strategic;const delta=dropdown(effectRow,'Change',[]);const label=E('label',' Only while unfinished'),gate=E('input');gate.type='checkbox';gate.checked=!!effect.unfinished;gate.onchange=()=>effect.unfinished=gate.checked;label.prepend(gate);if(options.allowUnfinished!==false)effectRow.append(label);function effectOptions(){const relationship=effect.target.startsWith('relationship:'),choices=options.effectChoices||(relationship?[-2,-1,1,2]:campaign||personal?[-3,-2,-1,1,2,3,5,'activate']:[-3,-2,-1,1,2,3,5]);delta.replaceChildren(...choices.map(v=>{const o=E('option',v==='activate'?'Activate':signedResolution(v));o.value=String(v);return o}));let selected=effect.action==='activate'?'activate':String(effect.delta);if(!choices.map(String).includes(selected)){selected='1';delete effect.action;effect.delta=1}delta.value=selected;label.hidden=relationship;if(relationship){delete effect.unfinished;gate.checked=false}}target.onchange=()=>{effect.target=target.value;effectOptions()};delta.onchange=()=>{if(delta.value==='activate'){effect.action='activate';delete effect.delta}else{delete effect.action;effect.delta=Number(delta.value)}};effectOptions();effectRow.append(iconButton('Remove linked shift','close',()=>{rule.effects=rule.effects.filter(e=>e!==effect);draw()}));card.append(effectRow)}
    
   }
   if(fired[rule.id])card.append(E('small','Triggered '+fired[rule.id]+' time(s)'));
@@ -366,14 +385,15 @@ function trackerConsequenceEditor(parent,spec,config,fired={},options={}){
  draw();return ()=>rules
 }
 // Prepared activation and shift editor uses the same sections as the read-only clock card.
-function trackerProgramEditor(parent,items){
- let rows=(items||[]).map(x=>({...x}));
+function trackerProgramEditor(parent,items,options={}){
+ let rows=(items||[]).map(x=>({...x}));let eligibility=null;
  const host=E('div');host.className='tracker-consequences tracker-shifts';parent.append(host);
  function draw(){
   host.replaceChildren();
   const activations=rows.filter(x=>x.action==='activate'),shifts=rows.filter(x=>x.action!=='activate');
   for(const [heading,group,action] of [['Activation',activations,'activate'],['Shifts',shifts,'shift']]){
-   const section=E('div');section.className='tracker-rule';section.append(E('h4',heading));
+   const section=E('div');section.className='tracker-rule';section.append(E('h4',action==='activate'&&options.eligibility?'Eligibility':heading));
+   if(action==='activate'&&options.eligibility){if(!eligibility){const wrap=E('div');eligibility={wrap,...options.eligibility(wrap)}}section.append(eligibility.wrap);host.append(section);continue}
    for(const item of group){
     const entry=E('div');entry.className='tracker-rule';section.append(entry);
     if(action==='shift'){
@@ -392,14 +412,14 @@ function trackerProgramEditor(parent,items){
   }
  }
  draw();
- return ()=>rows.map(x=>({...x,reference:String(x.reference||'').trim(),reason:String(x.reason||'').trim()}));
+ return Object.assign(()=>rows.map(x=>({...x,reference:String(x.reference||'').trim(),reason:String(x.reason||'').trim()})),{eligibility,replace:items=>{rows=items.map(x=>({...x}));draw()}});
 }
 function trackerEditFields(body,spec,cfg,state,onSave,extra=null,options={}){
  const original=options.original??trackerDefaults(spec),title=I(body,'Title','text',cfg.title),description=T(body,cfg.description);description.setAttribute('aria-label','Description');description.rows=4;
- body.append(E('h4','Activation & programmed shifts'));const getProgram=trackerProgramEditor(body,cfg.programmedShifts??spec.plannedShifts??[]);
+ body.append(E('h4',options.eligibility?'Eligibility & programmed shifts':'Activation & programmed shifts'));const getProgram=trackerProgramEditor(body,cfg.programmedShifts??spec.plannedShifts??[],options);
  body.append(E('h4','Consequences'));const getRules=trackerConsequenceEditor(body,spec,cfg,state?.fired||{},options.consequences);
- const extraState=extra?.(body)||{};
- const read=()=>({...cfg,title:title.value.trim(),description:description.value.trim(),programmedShifts:getProgram(),rules:getRules(),...options.readExtra?.(extraState)});
+ const extraState=extra?.(body,getProgram)||{};
+ const read=()=>({...cfg,title:title.value.trim(),description:description.value.trim(),programmedShifts:getProgram(),rules:getRules(),...options.readExtra?.(extraState,getProgram.eligibility)});
  const actions=E('div');actions.className='publication-actions';body.append(actions);
  const save=iconButton('Save clock','save',()=>onSave((options.validate||validateTracker)(read()),extraState,false));
  const revert=iconButton('Revert to original','refresh',()=>onSave((options.restore||restoreTrackerContent)(cfg,original),extraState,true));
