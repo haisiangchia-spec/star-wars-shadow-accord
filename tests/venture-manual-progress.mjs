@@ -11,9 +11,9 @@ const I=(p,label,type='text',value='')=>{const l=E('label',label),i=E('input');i
 const T=(p,value='')=>{const e=E('textarea');e.value=value;p.append(e);return e};
 const dropdown=(p,label,values)=>{const l=E('label',label),s=E('select');for(const v of values){const o=E('option',v);o.value=v;s.append(o)}l.append(s);p.append(l);return s};
 const B=(t,f)=>{const b=E('button',t);b.onclick=f;return b};
-const iconButton=(label,key,f)=>{const b=B(label,f);b.className='icon-btn';return b};
+const iconButton=(label,key,f)=>{const b=B('×',f);b.className='icon-btn';b.setAttribute('aria-label',label);return b};
 const draftSwitch=(p,label,checked)=>{const c=I(p,label,'checkbox');c.checked=checked;return c};
-const executionDialog=title=>{const d=E('dialog'),body=E('div');d.setAttribute('aria-label',title);d.append(body);document.body.append(d);d.showModal();d.addEventListener('close',()=>d.remove());return {d,body}};
+const executionDialog=title=>{const d=E('dialog'),body=E('div');d.className='execution-dialog';d.setAttribute('aria-label',title);d.append(body);document.body.append(d);d.showModal();d.addEventListener('close',()=>d.remove());return {d,body}};
 const signedResolution=n=>n>0?'+'+n:String(n);
 const ventureAudience=(id,slots)=>id==='all'?'All characters':slots.find(s=>s.id===id)?.name||id;
 const ventureSceneName=id=>id;
