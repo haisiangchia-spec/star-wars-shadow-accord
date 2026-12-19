@@ -120,3 +120,14 @@ test('activation-only opportunities appear in shifts but do not inflate clock co
  assert.deepEqual(trackerShiftCoverage({max:4,value:0},index.get('scene:C01')),{remaining:1,shortfall:3});
  assert.deepEqual(trackerShiftCoverage({max:4,value:0},index.get('campaign:FC07')),{remaining:0,shortfall:4});
 });
+
+test('prepared private quest shifts and dormant progress count towards coverage',async()=>{
+ const {trackerShiftIndex,trackerShiftCoverage}=await import('../trackers.mjs');
+ const pack={factions:[{id:'FC07',size:4,title:'Threat'}],personalClocks:[{id:'PCLOCK02',size:6,title:'Private goal'}],episodes:[{id:'E01',title:'Episode',scenes:[{id:'S1',title:'First',clocks:[{id:'C01',size:4,title:'Local'}],consequences:[{clock:'C01',label:'Preparations',delta:1,preActivation:true}]}]}],episodeResolution:[{id:'E01',checks:[{id:'private',target:'PCLOCK02',delta:2,scenes:['S1'],condition:'A private result'},{id:'staging',target:'FC07',delta:1,preActivation:true,scenes:['S1'],condition:'Early pressure'}]}]};
+ const {index}=trackerShiftIndex(pack);
+ assert.equal(index.get('scene:C01')[0].preActivation,true);
+ assert.equal(index.get('campaign:FC07')[0].preActivation,true);
+ assert.equal(index.get('personal:PCLOCK02')[0].delta,2);
+ assert.equal(index.has('campaign:PCLOCK02'),false);
+ assert.deepEqual(trackerShiftCoverage({max:4,value:0},index.get('campaign:FC07')),{remaining:1,shortfall:3});
+});
