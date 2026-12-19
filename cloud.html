@@ -275,7 +275,7 @@ function clockActivationSwitch(parent,title,active,change,readOnly=false){
  return publicationSwitch(parent,'Activate '+title,active,change,readOnly,{on:'Active',off:'Inactive',disabled:'Always active'});
 }
 function trackerNotesButton(spec,title){
- const button=iconButton('GM notes: '+title,'lock',()=>openMaterialNotes({privateKey:'note:tracker:'+spec.key,prepared:spec.gmNotes||''},title));button.classList.add('gm-notes-action');return button
+ const button=iconButton('GM notes: '+title,'lock',()=>openMaterialNotes({privateKey:'note:tracker:'+spec.key,prepared:spec.gmNotes||'',formatClockNotes:spec.group!=='Factions'},title));button.classList.add('gm-notes-action');return button
 }
 function trackerConfigKey(key){return 'tracker-config:'+key}
 function trackerStateKey(key){return 'tracker-state:'+key}
@@ -367,7 +367,7 @@ async function strategyTrackers(){
   for(const [id,v] of Object.entries(st?.clocks||{})){const c=pack.factions?.find(x=>x.id===id)||{},privateClock=id==='FC09',sheet=privateClock?'PC03':null;list.push({key:'campaign:'+id,title:c.title||id,min:0,max:v.size,value:v.ticks,active:v.active,group:privateClock?'Personal quests':'Campaign clocks',strategic:privateClock,ready:config.has(trackerConfigKey('campaign:'+id)),sheet,audienceName:sheet?pcSlotLabel(slots.find(x=>x.id===sheet)||{id:sheet}):'',description:c.playerDescription||'',gmNotes:campaignClockGMNotes(c),completion:c.playerCompletion||c.completion,playerCompletion:c.playerCompletion,rules:c.rules,linkTargets:(pack.factions||[]).filter(t=>t.id!==id&&t.id!=='FC09').map(t=>({key:'campaign:'+t.id,title:t.title})).sort((a,b)=>a.title.localeCompare(b.title))})}
 
   const factionRows=check(factions),names=new Map((pack.organizations||[]).map(x=>[x.id,x.title]));for(const r of factionRows)if(!names.has(r.faction))names.set(r.faction,r.faction);for(const [id,title] of names)list.push({key:'faction:'+id,title,min:-3,max:3,value:factionRows.find(x=>x.faction===id)?.status??0,active:true,group:'Factions',gmNotes:(pack.organizations||[]).find(x=>x.id===id)?.gm||''});
-  const personals=new Map(check(personalRows).map(r=>[r.id,r.body]));for(const c of pack.personalClocks||[]){if(!c.sheet)continue;const key='personal:'+c.id,b=personals.get('personal-clock:'+c.id),npc=pack.npcs?.find(n=>n.id===c.npc);list.push({key,title:c.title,min:0,max:c.size,value:b?.ticks??c.initial??0,active:b?.active??true,group:'Personal quests',sheet:c.sheet,audienceName:pcSlotLabel(slots.find(x=>x.id===c.sheet)||{id:c.sheet}),ready:config.has(trackerConfigKey(key)),description:c.playerDescription||'',completion:c.playerCompletion||'Resolve the personal development through play.',rules:c.rules,linkTargets:[...(pack.factions||[]).filter(t=>t.id!=='FC09'||c.sheet==='PC03').map(t=>({key:'campaign:'+t.id,title:t.title})),...(pack.personalClocks||[]).filter(t=>t.sheet===c.sheet&&t.id!==c.id).map(t=>({key:'personal:'+t.id,title:t.title})),...(pack.npcs||[]).map(t=>({key:'relationship:'+t.id,title:t.title+' relationship'}))].sort((a,b)=>a.title.localeCompare(b.title)),gmNotes:[c.gm,npc?.gm,c.linkedClock?'Related campaign clock: '+(pack.factions?.find(x=>x.id===c.linkedClock)?.title||c.linkedClock)+'. Avoid double-counting the same event.':'',pack.gmNoteAdditions?.['note:material:npc-profile:'+c.npc]].filter(Boolean).join('\n\n')})}
+  const personals=new Map(check(personalRows).map(r=>[r.id,r.body]));for(const c of pack.personalClocks||[]){if(!c.sheet)continue;const key='personal:'+c.id,b=personals.get('personal-clock:'+c.id),npc=pack.npcs?.find(n=>n.id===c.npc);list.push({key,title:c.title,min:0,max:c.size,value:b?.ticks??c.initial??0,active:b?.active??true,group:'Personal quests',sheet:c.sheet,audienceName:pcSlotLabel(slots.find(x=>x.id===c.sheet)||{id:c.sheet}),ready:config.has(trackerConfigKey(key)),description:c.playerDescription||'',completion:c.playerCompletion||'Resolve the personal development through play.',rules:c.rules,linkTargets:[...(pack.factions||[]).filter(t=>t.id!=='FC09'||c.sheet==='PC03').map(t=>({key:'campaign:'+t.id,title:t.title})),...(pack.personalClocks||[]).filter(t=>t.sheet===c.sheet&&t.id!==c.id).map(t=>({key:'personal:'+t.id,title:t.title})),...(pack.npcs||[]).map(t=>({key:'relationship:'+t.id,title:t.title+' relationship'}))].sort((a,b)=>a.title.localeCompare(b.title)),gmNotes:c.gm||''})}
   specs=list.map(x=>({...x,config:config.get(trackerConfigKey(x.key)),state:state.get(trackerStateKey(x.key)),plannedShifts:shiftData.index.get(x.key)||[],shifts:shiftData.history(x.key)}));draw()
  }
  function focusCard(grid,id){const card=[...grid.querySelectorAll('[data-tracker-id]')].find(x=>x.dataset.trackerId===id);if(card){card.tabIndex=-1;card.scrollIntoView({block:'start'});card.focus({preventScroll:true})}}
@@ -531,32 +531,9 @@ function markActivity(ep,sc,label){const entry={episode:ep.id,scene:sc?.id||null
 function releaseStamp(body){return {...body,updatedAt:new Date().toISOString()}}
 function showReleaseStatus(parent,id,kind){const el=E('span','Checking '+kind+'…');el.className='execution-status release-status';el.executionRefresh=async()=>{const r=await get('reveals',id);el.dataset.released=String(!!r);el.textContent=kind+': '+(r?'Released'+(r.updatedAt?' · '+new Date(r.updatedAt).toLocaleString():''):'Not released')};parent.append(el);el.executionRefresh().catch(e=>{el.textContent=kind+': status unavailable'});return el}
 const clockDescriptions={'E01-C01':'Tracks how close the depot garrison is to mounting a coordinated response to the crew’s activities.','E01-C02':'Tracks progress towards obtaining a usable copy of the protected communications archive.','E01-C03':'Tracks the risk of losing access to the remote archive before a copy is secured.','E01-C04':'Tracks progress towards a practical, agreed arrangement for the safety of the depot’s civilian residents.','E01-C05':'Tracks how close the competing salvage crew is to leaving the depot with whatever it has secured.'};
-function clockTriggerScenes(ep,c){const matches=ep.scenes.map((sc,i)=>({sc,i})).filter(({sc})=>(sc.clocks||[]).some(x=>x.id===c.id)||sceneLinkedClocks(ep,sc).some(x=>x.id===c.id));if(!matches.length)return 'Episode-wide; scene depends on actual events';return matches.map(({sc,i})=>'Scene '+(i+1)+' — '+sc.title).join('; ')}
-function clockTriggerLabel(ep,c){return 'Trigger: '+c.trigger+' · Likely activation: '+clockTriggerScenes(ep,c)}
 function clockDefault(c){return c.playerDescription||clockDescriptions[c.id]||'Tracks the development of '+c.title.charAt(0).toLowerCase()+c.title.slice(1)+'. Progress reflects what has actually happened in play.'}
-const sceneClockStrategies={'E01-S02':{'E01-C01':'Open contact or a credible explanation may avoid escalation; covert observation may avoid detection. A detected intrusion can advance the alert. Negotiated stand-down can reduce it if supported by the fiction.'},'E01-S03':{'E01-C01':'Authorized access, distraction or stealth can avoid further alert; a detected connection advances the alert by 2 under the prepared consequence. A credible explanation or withdrawal may contain escalation.'},'E01-S06':{'E01-C05':'Agreeing to share records or negotiating a delay may buy time; a credible agreement can remove the need to race the rival crew. Delays, a competing offer or a completed salvage load can advance departure when Nera has a reason to leave.'}};
-const localClockStrategies={'E01-C02':'Use authorized access, a protected download, or technical assistance. Apply the prepared +2 for standard download progress only when earned; printed records or testimony may bypass the clock.','E01-C03':'Avoid detection or interrupt the purge if the fiction permits. Activate only when an external operator detects access; do not start it merely because the crew enters the tower. Local copies remain a fallback.','E01-C04':'Repair essential services, negotiate credible protection or arrange consensual relocation. Advance only for substantive progress; an agreed solution may resolve the objective without filling a clock.'};
-const sceneCampaignClockNotes={'E01-S01':[['FC02','Do not advance on contract acceptance alone. Track only attributable exposure to hostile intelligence.']], 'E01-S03':[['FC05','Authenticated orders can earn evidence progress at resolution; copying unverified records does not.'],['FC02','Detected access may create attributable exposure if an adversary can connect it to the crew. Record the actual evidence.']], 'E01-S04':[['FC05','An independently authenticated supporting manifest can earn evidence progress at resolution. Avoid duplicate credit.']], 'E01-S05':[['FC06','Civilian endangerment may increase instability; record actual safety, protection and displacement outcomes.']], 'E01-S06':[['FC05','Corroborating documentation can support the evidence assessment; do not count the same evidence twice.'],['FC02','Record any attributable disruption or exposure for resolution.']]};
-function campaignClockGMNotes(c){
- const notes=[c.trigger,c.gm,c.completion&&'On completion: '+c.completion];
- for(const ep of pack.episodes||[])for(const sc of ep.scenes||[]){
-  const guidance=new Map(sceneCampaignClockNotes[sc.id]||[]);
-  for(const item of sc.campaignClockStrategies||[])if(item.id)guidance.set(item.id,item.text);
-  if(guidance.has(c.id))notes.push(sc.title+': '+guidance.get(c.id))
- }
- return notes.filter(Boolean).join('\n\n')
-}
-function sceneClockGMNotes(ep,sc,c,current){
- const notes=[clockTriggerLabel(ep,c),c.gm,'On completion: '+c.completion,'Activate only when the trigger occurs. Continue existing progress if already active; do not activate opposition clocks simply because the mission begins. Advance only for actual fictional progress or escalation not already counted.'];
- if(localClockStrategies[c.id])notes.push(localClockStrategies[c.id]);
- for(const scene of ep.scenes.filter(s=>s===sc||(s.clocks||[]).some(x=>x.id===c.id)||sceneLinkedClocks(ep,s).some(x=>x.id===c.id))){
-  const guidance=scene.clockStrategies?.[c.id]||sceneClockStrategies[scene.id]?.[c.id];
-  if(guidance)notes.push(scene.title+': '+guidance);
-  for(const rule of (scene.consequences||[]).filter(x=>x.clock===c.id&&!Number.isInteger(x.delta)))if(rule.label)notes.push(scene.title+': '+rule.label)
- }
- if(current?.privateNotes)notes.push(current.privateNotes);
- return notes.filter(Boolean).join('\n\n')
-}
+function campaignClockGMNotes(c){return c.gm||''}
+function sceneClockGMNotes(ep,sc,c,current){return [c.gm,current?.privateNotes].filter(Boolean).join('\n\n')}
 function sceneClockSpec(ep,sc,c,scope,current=null){
  const linkTargets=(scope==='episode'?(pack.factions||[]).map(x=>({key:'campaign:'+x.id,title:x.title})):episodeClocks(ep).map(x=>({key:'scene:'+x.id,title:x.title}))).sort((a,b)=>a.title.localeCompare(b.title));
  return {linkTargets,key:'scene:'+c.id,title:c.title,min:0,max:c.size,description:clockDefault(c),completion:c.playerCompletion||c.completion,playerCompletion:c.playerCompletion,rules:c.rules,gmNotes:sceneClockGMNotes(ep,sc,c,current),scope}
@@ -719,6 +696,16 @@ function publicNpc(n,v){return {kind:'npc-profile',npcId:n.id,portraitId:npcArtI
 function publicLocation(id,v){return {kind:'illustration',locationProfile:true,illustrationId:id,title:String(v.title||'').trim(),summary:String(v.summary||'').trim(),text:String(v.text||'').trim()}}
 function locationDraftKey(id){return 'draft:location:'+id}
 function locationNotesPrepared(id){const items=Array.isArray(pack.locations)?pack.locations:[];const loc=items.find(x=>x.illustrationId===id||x.id===id);return String(loc?.gm||loc?.privateNotes||'')}
+// Clock notes use a small plain-text format: **skill** and newline-separated guidance.
+function renderClockNotes(container,value){
+ container.replaceChildren();
+ const text=String(value||'');let end=0;
+ for(const match of text.matchAll(/\*\*([^*\n]+)\*\*/g)){
+  container.append(document.createTextNode(text.slice(end,match.index)),E('strong',match[1]));
+  end=match.index+match[0].length
+ }
+ container.append(document.createTextNode(text.slice(end)))
+}
 async function openMaterialNotes(opts,title){
  const {d,body}=executionDialog('GM Notes · '+title);d.classList.add('material-notes-dialog');
  const box=E('div');box.className='gm-private read-first';body.append(box);
@@ -726,7 +713,7 @@ async function openMaterialNotes(opts,title){
  const notes=T(box,'');notes.rows=8;notes.disabled=true;notes.setAttribute('aria-label','GM-only information');notes.placeholder='GM notes';notes.dataset.dirty='false';
  const actions=E('div');actions.className='content-edit-actions';box.append(actions);
  const message=E('small');message.setAttribute('role','status');let baseline,savedText='',loaded=false,editing=false;
- const setMode=on=>{editing=on;box.dataset.mode=on?'edit':'view';notes.hidden=!on;preview.hidden=on;preview.textContent=loaded?(savedText||'No GM notes yet.'):'Loading GM notes…';edit.hidden=on;edit.disabled=!loaded;save.hidden=cancel.hidden=!on;save.disabled=!loaded};
+ const setMode=on=>{editing=on;box.dataset.mode=on?'edit':'view';notes.hidden=!on;preview.hidden=on;const value=loaded?(savedText||'No GM notes yet.'):'Loading GM notes…';if(opts.formatClockNotes)renderClockNotes(preview,value);else preview.textContent=value;edit.hidden=on;edit.disabled=!loaded;save.hidden=cancel.hidden=!on;save.disabled=!loaded};
  const edit=iconButton('Edit','edit',()=>setMode(true));
  const cancel=iconButton('Cancel edit','close',async()=>{if(notes.dataset.dirty==='true'&&!await publicationConfirm('Discard unsaved notes?','Return to the saved GM notes without saving these edits?','Discard'))return;notes.value=savedText;notes.dataset.dirty='false';message.textContent='';setMode(false)});
  const save=iconButton('Save GM notes','save',async()=>{

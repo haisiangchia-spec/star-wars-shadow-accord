@@ -528,9 +528,11 @@ try{
      await sceneClock.getByRole('button',{name:'GM notes: Recover encrypted archive'}).click();
      const clockNotes=page.getByRole('dialog',{name:'GM Notes · Recover encrypted archive'});
      await clockNotes.getByRole('button',{name:'Edit',exact:true}).click();
-     await clockNotes.getByRole('textbox',{name:'GM-only information'}).fill('SECRET clock note');
+     await clockNotes.getByRole('textbox',{name:'GM-only information'}).fill('**Study** — Verify the records.\n**Hack** — Access the archive.\n\nSECRET clock note');
      await clockNotes.getByRole('button',{name:'Save GM notes'}).click();
-     await clockNotes.getByText('SECRET clock note',{exact:true}).waitFor();
+     await clockNotes.locator('.content-view-text strong').filter({hasText:/^Study$/}).waitFor();
+     assert.deepEqual(await clockNotes.locator('.content-view-text strong').allTextContents(),['Study','Hack']);
+     assert((await clockNotes.locator('.content-view-text').textContent()).includes('Verify the records.\nHack — Access the archive.\n\nSECRET clock note'));
      await clockNotes.getByRole('button',{name:'Close',exact:true}).click();
      assert(!JSON.stringify((await page.evaluate(()=>window.qaRecords())).shared).includes('SECRET clock note'));
      await sceneClock.getByRole('button',{name:'Edit Recover encrypted archive (4)',exact:true}).click();
