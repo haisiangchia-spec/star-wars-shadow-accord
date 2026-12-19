@@ -359,7 +359,7 @@ function sheetView(parent,body,assigned={}){
  const harms=Array.isArray(body.harm)?body.harm:body.harm?[body.harm]:[];
  const harmList=E('div');harmList.className='character-harm';harmList.append(E('strong','Harm'));
  if(harms.length)for(const h of harms){if(typeof h==='string')harmList.append(E('p',h));else harmList.append(characterConditionBar(h.name||'Harm',h.level||0,3,'trauma','#a52d38',false))}else harmList.append(E('p','None'));
- conditions.append(harmList);if(body.trauma_conditions?.length)conditions.append(E('p','Trauma conditions: '+body.trauma_conditions.join(' · ')));if(body.retirement_required)conditions.append(E('strong','Retirement required'));b.append(conditions);
+ conditions.append(harmList);if(body.vice_lost?.active)conditions.append(E('strong','Lost in vice — unavailable until the GM confirms return'));if(body.trauma_conditions?.length)conditions.append(E('p','Trauma conditions: '+body.trauma_conditions.join(' · ')));if(body.retirement_required)conditions.append(E('strong','Retirement required'));b.append(conditions);
  const cols=E('div');cols.className='attribute-columns';for(const [g,aa] of Object.entries(groups)){const col=E('div');col.append(E('h4',g+' · '+attribute(body,g)+'d'));for(const action of aa)col.append(labelledPips(action,rating(body,action)));cols.append(col)}b.append(cols);const pendingXP=E('p','Unallocated XP: '+availableXP(body));pendingXP.className='character-xp-track';b.append(pendingXP);
  const abilities=E('div');for(const ability of body.abilities||[]){const name=typeof ability==='string'?ability:(ability.name||ability.title||'Ability');const detail=typeof ability==='object'?(ability.description||ability.text||ability.effect||''):'';const item=E('div');item.append(E('strong',name));const catalog=(pack?.abilities||pack?.specialAbilities||[]);const explanation=abilityExplanation(name,detail,catalog);item.append(E('p',explanation||'Ability description not available in the campaign data; ask the GM to confirm its exact effect.'));abilities.append(item)}if(!(body.abilities||[]).length)abilities.append(E('p','No special abilities recorded.'));collapsible(b,'Abilities ('+(body.abilities||[]).length+')',[abilities]);
  const note=E('p',body.profile_notes||'No player notes.');note.className='character-note';collapsible(b,'Player notes',[note]);
@@ -466,7 +466,7 @@ async function crewPanel(isGM){
  async function refresh(force=false){const [fresh,log]=await Promise.all([table('crew_state').select('*').eq('campaign_id',cid()).maybeSingle().then(check),db.rpc('crew_advancement_history',{p_campaign:cid()}).then(check)]);const key=JSON.stringify([fresh,log]);if(!force&&signature===key)return;signature=key;state=fresh;history=log||[];draw()}
  function draw(){display.replaceChildren();if(!state){display.append(E('p','Crew record not initialized.'));return}
   display.append(E('h3',state.name+' · Cerberus'));addArt(display,'sh01',state.name,'ship');const interiors=E('div');interiors.className='ship-art-grid';for(const [k,name] of [['in01','Bridge'],['in02','Common room'],['in03','Engineering']]){const room=E('div');addArt(room,k,name,'compact');room.append(E('small',name));interiors.append(room)}collapsible(display,'Ship interiors (3)',[interiors]);
-  const stats=E('div');stats.className='sheet-stats';stats.append(statTile('Quality',state.quality,'quality'),statTile('Cred',state.cred,'cred'),statTile('Gambits',state.gambits,'gambit'),statTile('Crew XP',state.xp,'xp'));display.append(stats,progressClock('Crew advancement',Math.min(8,state.xp),8),E('p',state.xp+' XP available · '+state.upgrade_boxes+' unspent upgrade boxes'));
+  const stats=E('div');stats.className='sheet-stats';stats.append(statTile('Quality',state.quality,'quality'),statTile('Cred',state.cred,'cred'),statTile('Gambits',state.gambits,'gambit'),statTile('Crew XP',state.xp,'xp'),statTile('Debt',state.debt||0,'cred'));display.append(stats,progressClock('Crew advancement',Math.min(8,state.xp),8),E('p',state.xp+' XP available · '+state.upgrade_boxes+' unspent upgrade boxes'));
   const systems=E('div');systems.className='ship-systems';for(const k of ['engines','hull','comms','weapons']){const damage=state.damage?.[k]||0,eff=Math.max(0,state[k]-damage),mods=(state.modules?.[k]||[]).map(m=>m+(state.disabled_modules?.[m]?' (disabled)':'')),row=E('div');row.className='system-card';row.append(statTile(k.toUpperCase(),eff+'/'+state[k],k,'Effective rating / installed rating. Damage '+damage),E('small',damage?'Damage '+damage:'Operational'));collapsible(row,'Modules ('+mods.length+')',[E('p',mods.join(' · ')||'None')]);systems.append(row)}display.append(systems,E('p','Upkeep '+state.upkeep+' Cred · Unpaid '+state.unpaid));
   characterAssignmentSection(display,'Crew special abilities',state.abilities||[],name=>{const row=E('div');row.append(E('strong',name),E('p',crewAbilityText(name)));return row});
   characterAssignmentSection(display,'Installed upgrades',state.upgrades||[],name=>E('p',name));characterAssignmentSection(display,'Crew advancement history',history,entry=>E('p',crewHistoryText(entry)))
@@ -476,14 +476,14 @@ async function crewPanel(isGM){
  const reason=I(panel,'Reason / encounter reference');const target=dropdown(panel,'Affected system',['engines','hull','comms','weapons']);let retry=null;
  async function change(op,target='',amount=1){const detail=reason.value;const fingerprint=JSON.stringify([op,target,amount,detail]);if(!retry||retry.fingerprint!==fingerprint)retry={fingerprint,id:crypto.randomUUID()};check(await db.rpc('crew_change',{p_campaign:cid(),p_id:retry.id,p_op:op,p_target:target,p_amount:amount,p_reason:detail}));retry=null;reason.value='';await refresh(true);await transactions()}
  for(const [label,op,n] of [['Cred +1','cred',1],['Cred −1','cred',-1],['Earn gambit','gambit',1],['Spend gambit','gambit',-1],['Reset for new job','reset_gambits',1],['Crew XP +1 (correction)','xp',1],['Crew XP −1 (correction)','xp',-1]])panel.append(B(label,()=>change(op,'',n)));
- panel.append(B('Apply system damage',()=>change('damage',target.value)),B('Repair ship in downtime',()=>selectNav('port')));
+ panel.append(B('Apply system damage',()=>change('damage',target.value)),B('Repair ship in downtime',()=>selectNav('port')),B('Repay 1 debt (2 Cred)',async()=>{if(!state?.debt||state.cred<2)throw Error('Requires outstanding debt and 2 crew Cred');if(!await publicationConfirm('Repay crew debt?','Spend 2 crew Cred to remove 1 debt.','Repay'))return;check(await db.rpc('repay_crew_debt',{p_campaign:cid(),p_id:crypto.randomUUID(),p_amount:1}));await refresh(true);await transactions()}));
  const log=E('div'),logAccordion=collapsible(panel,'Recent crew transactions (0)',[log]);async function transactions(){const events=check(await table('crew_events').select('operation,detail,created_at').eq('campaign_id',cid()).order('created_at',{ascending:false}).limit(20));log.replaceChildren();logAccordion.firstElementChild.textContent='Recent crew transactions ('+events.length+')';for(const e of events)log.append(E('p',e.created_at+' · '+e.operation+' · '+e.detail))}await transactions()
 }
 const downtimeActivities=Object.freeze({vice:'Indulge vice',recover:'Recover',train:'Train',project:'Long-term project',acquire_asset:'Acquire asset',craft:'Craft',lay_low:'Lay low',repair:'Repair ship',side_job:'Side job'});
 const downtimeRolled=new Set(['vice','recover','project','acquire_asset','craft','lay_low']);
 const downtimeModes={free:'Free activity',paid:'1 Cred · additional activity',air:'Air of Respectability · extra',bailing:'Bailing Wire and Mech-Tape · extra repair',trail:'On the Trail · crew extra'};
 function downtimeModeOptions(body,activity,quota,crew){
- const modes=[];if(quota?.remaining>0)modes.push('free');else if(quota?.cred>0)modes.push('paid');
+ const modes=[];if(quota?.unavailable||body.vice_lost?.active)return modes;if(quota?.remaining>0)modes.push('free');else if(quota?.cred>0)modes.push('paid');
  const abilities=body.abilities||[];
  if(abilities.includes('Air of Respectability')&&['acquire_asset','lay_low'].includes(activity))modes.push('air');
  if(abilities.includes('Bailing Wire and Mech-Tape')&&activity==='repair')modes.push('bailing');
@@ -493,7 +493,7 @@ function downtimeModeOptions(body,activity,quota,crew){
 function downtimeResultText(r){
  if(!r)return '';
  switch(r.activity){
- case 'vice':return 'Stress recovered: '+r.stress_recovered+(r.overindulgence?' · Overindulgence: '+r.consequence:'');
+ case 'vice':{const consequences={rash_stash:'Rash action: −4 Stash',rash_debt:'Rash action: +2 crew debt',big_talk:'Big Talk: +'+r.threat_added+' threat segments ('+r.threat_clock+')',lost:'Lost in vice until GM-confirmed return'};return 'Stress recovered: '+r.stress_recovered+(r.overindulgence?' · '+(consequences[r.overindulgence_type]||r.consequence)+(r.overindulgence_type&&r.consequence?' · '+r.consequence:''):'')}
  case 'recover':return r.healed?'All harm cleared':'Healing '+r.healing_total+'/6';
  case 'train':return '+'+r.xp_awarded+' XP · '+r.xp_unallocated+' unallocated';
  case 'project':return r.project?.title+' · '+r.project?.progress+'/'+r.project?.size+(r.project?.completed?' · Completed'+(r.project.consequence?' — '+r.project.consequence:''):'');
@@ -524,7 +524,19 @@ async function downtimeResolveModal(request,character,crew,refresh){
  if(a==='vice'){
   if(b.abilities?.includes('Hedonist'))choose('vice_modifier','Hedonist adjustment',[-2,-1,0,1,2]);if(fields.vice_modifier)fields.vice_modifier.value='0';
   if(b.abilities?.includes('Center'))toggle('meditation','Meditation vice (+1 Stress relieved)');
-  add('consequence','Overindulgence consequence (if triggered)');toggle('rash_stash','Rash action: deduct 4 Stash');
+  const choices={'':'No overindulgence','rash_stash':'Rash action · −4 Stash','rash_debt':'Rash action · +2 crew debt','big_talk':'Big Talk · +2 campaign threat segments','lost':'Lost · unavailable until return'};
+  choose('overindulgence','Overindulgence consequence',Object.keys(choices));for(const o of fields.overindulgence.options){o.textContent=choices[o.value];if(o.value==='rash_stash'&&(b.stash||0)<4)o.disabled=true;if(o.value==='rash_debt'&&(crew?.debt||0)>6)o.disabled=true}
+  const strategy=await get('gm_records','strategy-state'),threats=(pack.factions||[]).filter(c=>{const clock=strategy?.clocks?.[c.id];return clock?.active&&clock.ticks<clock.size});
+  choose('threat_clock','Affected campaign threat',['',...threats.map(c=>c.id)]);for(const o of fields.threat_clock.options)if(o.value)o.textContent=threats.find(c=>c.id===o.value).title;
+  add('consequence','Narrative details (optional)');
+  const viceInfo=E('p');body.append(viceInfo);
+  function updateVice(){let r=fields.roll.value==='Critical'?6:Number(fields.roll.value);if(!r){viceInfo.textContent='Enter the physical roll to determine overindulgence.';return}
+   for(let i=0;i<Number(fields.boost.value);i++)r=r>=4?6:4;
+   const relief=Math.max(0,r+Number(fields.vice_modifier?.value||0))+(fields.meditation?.checked?1:0),over=relief>(b.stress||0);
+   viceInfo.textContent=over?'Overindulgence triggered: choose one consequence.':'No overindulgence triggered.';
+   fields.overindulgence.parentElement.hidden=!over;fields.threat_clock.parentElement.hidden=!over||fields.overindulgence.value!=='big_talk';
+  }
+  for(const key of ['roll','boost','vice_modifier','meditation','overindulgence'])if(fields[key])fields[key].addEventListener('change',updateVice);updateVice();
  }
  if(a==='recover')toggle('self_treat','Treat own harm (1 Stress)');
  if(a==='project'){add('target','Project name','text',request.target);choose('size','New clock size',[4,6,8,10,12]);fields.size.value='6';add('consequence','Completion consequence');add('award','Equipment on completion (optional)')}
@@ -566,7 +578,7 @@ async function downtimePanel(isGM=member.role==='gm'){
   const choices=downtimeModeOptions(b,activity.value,q,crew);
   mode.replaceChildren(...choices.map(v=>{const x=E('option',downtimeModes[v]);x.value=v;return x}));if(choices.includes(old))mode.value=old;
   target.parentElement.hidden=['vice','recover','train','side_job'].includes(activity.value);requestButton.disabled=!interval||!choices.length;
-  hint.textContent=q?q.remaining+'/2 free remaining · '+(q.pending||0)+' pending · '+q.cred+' available Cred': 'No character available';
+  hint.textContent=q?q.remaining+'/'+(q.free_limit||2)+' free remaining · '+(q.pending||0)+' pending · '+q.cred+' available Cred': 'No character available';
  }
  pc.onchange=activity.onchange=syncForm;
  async function refresh(force=false){
@@ -577,9 +589,9 @@ async function downtimePanel(isGM=member.role==='gm'){
   if(n!==seq||!panel.isConnected)return;
   const sig=JSON.stringify([active,rows,ship,pending,q]);if(!force&&sig===signature)return;signature=sig;interval=active;sheets=rows;crew=ship;requests=pending;quotas=q||[];
   state.replaceChildren(E('h3',interval?interval.episode+' · Downtime open':'Downtime closed'));
-  if(!interval)state.append(E('p','The GM opens downtime at episode resolution.'));
-  else for(const slot of sheets){const quota=quotas.find(x=>x.sheet_id===slot.id);if(quota)state.append(E('p',slot.body.name+' · '+quota.remaining+'/2 free activities remaining · '+(quota.pending||0)+' pending · '+quota.paid+' paid'))}
-  if(isGM&&interval)state.append(E('p','Downtime ends when the next episode introduction is started.'));
+  if(!interval)state.append(E('p','The GM opens downtime at episode resolution.'));if(interval?.free_limit===1)state.append(E('p','At war · one free downtime activity per character.'));
+  if(interval)for(const slot of sheets){const quota=quotas.find(x=>x.sheet_id===slot.id);if(quota)state.append(E('p',slot.body.name+' · '+quota.remaining+'/'+(quota.free_limit||2)+' free activities remaining · '+(quota.pending||0)+' pending · '+quota.paid+' paid'))}
+  if(isGM&&interval)state.append(E('p','Downtime ends when the next episode introduction is started.'));for(const slot of sheets.filter(s=>s.body.vice_lost?.active)){const row=E('div');row.append(E('p',slot.body.name+' · Lost in vice; unavailable until return.'));if(isGM)row.append(B('Confirm return',async()=>{if(!await publicationConfirm('Confirm return from vice?',slot.body.name+' returns to play and clears all harm.','Return'))return;check(await db.rpc('return_from_vice',{p_campaign:cid(),p_id:crypto.randomUUID(),p_sheet:slot.id}));await refresh(true);ventureRefresh();refreshExecutionViews()}));state.append(row)}
   const old=pc.value;pc.replaceChildren(...sheets.map(s=>{const o=E('option',s.body.name||s.id);o.value=s.id;return o}));if(sheets.some(s=>s.id===old))pc.value=old;form.hidden=!interval||!sheets.length;syncForm();
   list.replaceChildren(E('h3','Activity record'));if(!requests.length)list.append(E('p','No activities requested.'));
   for(const r of requests.slice().sort((a,b)=>a.created_at.localeCompare(b.created_at))){const card=E('article');card.className='journal-card tracker-card';const who=sheets.find(s=>s.id===r.sheet_id);card.append(E('h4',downtimeActivities[r.activity]+' · '+(who?.body.name||r.sheet_id)),E('small',downtimeModes[r.mode]+' · '+r.status));if(r.target)card.append(E('p',r.target));if(r.result)card.append(E('p',downtimeResultText(r.result)));if(r.status==='pending'){
@@ -716,7 +728,7 @@ async function venturePanel(isGM){
  for(const item of catalog)item.unlocked=unlocked.has(item.id);for(const option of audience.options)option.textContent=option.value==='all'?'All':option.value==='shared'?'Shared ventures':ventureAudience(option.value,slots);if(!isGM)for(const option of audience.options)option.hidden=!['all','shared',...slots.map(s=>s.id)].includes(option.value);
  draw()
  }
- function draw(){grid.replaceChildren();history.replaceChildren();quotaBox.replaceChildren();const cycle=cycles.find(x=>x.active);const activeOffers=offers.filter(x=>x.scene===cycle?.scene);const quotaFor=slot=>allowances.get(slot.id)||{remaining:Math.max(0,2-attempts.filter(a=>a.scene===cycle?.scene&&a.sheet_id===slot.id&&!a.paid).length),cred:slot.body?.cred||0,paid:attempts.filter(a=>a.scene===cycle?.scene&&a.sheet_id===slot.id&&a.paid).length};if(cycle){quotaBox.append(E('h4','Episode '+cycle.episode+' · downtime allowance'));for(const slot of slots){const q=quotaFor(slot);quotaBox.append(E('p',ventureAudience(slot.id,slots)+' · '+q.remaining+'/2 free activities remaining'+(q.paid?' · '+q.paid+' paid':'')))}}
+ function draw(){grid.replaceChildren();history.replaceChildren();quotaBox.replaceChildren();const cycle=cycles.find(x=>x.active);const activeOffers=offers.filter(x=>x.scene===cycle?.scene);const quotaFor=slot=>allowances.get(slot.id)||{remaining:Math.max(0,2-attempts.filter(a=>a.scene===cycle?.scene&&a.sheet_id===slot.id&&!a.paid).length),cred:slot.body?.cred||0,paid:attempts.filter(a=>a.scene===cycle?.scene&&a.sheet_id===slot.id&&a.paid).length};if(cycle){quotaBox.append(E('h4','Episode '+cycle.episode+' · downtime allowance'));if([...allowances.values()].some(q=>q.at_war))quotaBox.append(E('p','At war · one free activity per character.'));for(const slot of slots){const q=quotaFor(slot);quotaBox.append(E('p',ventureAudience(slot.id,slots)+' · '+q.remaining+'/'+(q.free_limit||2)+' free activities remaining'+(q.paid?' · '+q.paid+' paid':'')))}}
  const entries=isGM?catalog.map(x=>({...x,offer:activeOffers.find(o=>o.venture_id===x.id),latest:offers.filter(o=>o.venture_id===x.id).sort((a,b)=>b.scene.localeCompare(a.scene))[0]})):activeOffers.map(o=>({id:o.venture_id,body:o.body,offer:o}));
  const query=search.value.toLowerCase().trim();
  const match=entries.filter(x=>{const b=x.offer?.body||x.body,a=b.audience,used=attempts.some(t=>t.scene===cycle?.scene&&t.venture_id===x.id&&slots.some(s=>s.id===t.sheet_id));const scope=x.body.clock?.scope||b.clock_scope||'downtime';return (scopeFilter.value==='All'||scopeFilter.value.toLowerCase()===scope)&&(audience.value==='all'||(audience.value==='shared'?a==='all':a===audience.value))&&(!query||(b.title+' '+b.description+' '+b.hub).toLowerCase().includes(query))&&({'All':true,'Active':!!x.offer&&x.offer.body.clock_active!==false,'Inactive':!x.offer||x.offer.body.clock_active===false,'Locked':!!x.body.condition&&!x.unlocked,'Unassigned':!x.body.scenes?.length,'Available':x.offer?.body.clock_active!==false&&!x.offer?.body.clock_completed&&slots.some(slot=>[slot.id,'all'].includes(a)&&!attempts.some(t=>t.scene===cycle?.scene&&t.venture_id===x.id&&t.sheet_id===slot.id)&&(quotaFor(slot).remaining>0||quotaFor(slot).cred>0)),'Used':used})[availability.value]});
@@ -1254,7 +1266,7 @@ function rulesReference(){const panel=S('Rules quick reference');const blocks=[
    ],
    [
     "Allowance",
-    "Each character receives two free downtime activities per episode, shared between standard actions and ventures. Each additional activity costs one personal Cred; abilities may provide restricted extras. At war, the tabletop rules reduce the free allowance to one; the GM adjudicates that exception manually."
+    "Each character receives two free downtime activities per episode, shared between standard actions and ventures. Each additional activity costs one personal Cred; abilities may provide restricted extras. If any faction has status −3 (war) at the opening of downtime, the app sets the allowance to one free activity for that episode."
    ],
    [
     "Downtime rolls",
@@ -1271,7 +1283,7 @@ function rulesReference(){const panel=S('Rules quick reference');const blocks=[
   [
    [
     "Indulge vice",
-    "Roll the lowest attribute and clear Stress equal to the result. If it exceeds current Stress, the GM resolves overindulgence. Skipping vice incurs Stress equal to Trauma when the next episode introduction starts; the GM confirms the consequences."
+    "Roll the lowest attribute and clear Stress equal to the result. If it exceeds current Stress, select Rash Action (lose 4 Stash or add 2 crew debt), Big Talk (advance a GM-selected campaign threat clock by 2) or Lost (unavailable until GM-confirmed return, when harm clears). Skipping vice incurs Stress equal to Trauma when the next episode introduction starts; the GM confirms the consequences."
    ],
    [
     "Recover",
@@ -1842,7 +1854,7 @@ async function confirmSceneStart(ep,step){
   if(preview.episode&&!preview.penalties?.length)body.append(E('p','No skipped-vice Stress to apply.'));
   return await new Promise(resolve=>{const actions=E('div');actions.className='confirmation-actions';const cancel=B('Cancel',()=>d.close());const ok=B('Start introduction',()=>{for(const [id,field] of choices){if(!field.value.trim()){field.reportValidity();return}args.p_trauma[id]=field.value.trim()}d.close('start')});ok.disabled=!!preview.pending;actions.append(cancel,ok);body.append(actions);d.addEventListener('close',()=>resolve(d.returnValue==='start'?args:null),{once:true})})
  }
- const message=step.key==='resolution'?'Open this episode’s available ventures and give every character two downtime activities. The resolution page becomes available to players.':'Open this scene’s page to players. Only material explicitly published by the GM will be shown.';
+ const message=step.key==='resolution'?'Open this episode’s available ventures and give each available character two downtime activities (one if at war). The resolution page becomes available to players.':'Open this scene’s page to players. Only material explicitly published by the GM will be shown.';
  return await publicationConfirm('Start '+step.title+'?',message,'Start')?args:null
 }
 async function sceneStartControl(parent,ep,step){
