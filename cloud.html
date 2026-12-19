@@ -372,11 +372,15 @@ async function editTracker(spec){
  if(spec.group!=='Personal quests'||spec.ready)trackerEditFields(body,spec,cfg,state,async(value,_,revert)=>{if(!await confirmTrackerSave(cfg,value,revert))return;if(JSON.stringify(await get('gm_records',trackerConfigKey(spec.key)))!==JSON.stringify(saved))throw Error('Clock changed elsewhere. Reopen before saving.');await saveTrackerConfig(spec,value);d.close()});
 
  if(spec.group==='Personal quests')body.append(E('p','Personal quest · '+spec.audienceName));
- const controls=E('div');body.append(E('h4','Progress'),controls);
+}
+
+async function recordTrackerShift(spec){
+ const {d,body}=executionDialog('Record shift · '+spec.title);
+ body.classList.add('tracker-editor');
+ const controls=E('div');body.append(controls);
  const choices=spec.group==='Factions'?[-2,-1,1,2]:spec.group==='Personal quests'&&!spec.strategic?[-5,-4,-3,-2,-1,1,2,3,4,5]:[-3,-2,-1,1,2,3,5];
  const fields=trackerShiftFields(controls,choices);let retry=null;
  controls.append(B('Apply shift',async()=>{const shift=fields.read();if(!await publicationConfirm('Adjust clock?','Confirm this shift and its player-visible reference and reason?'+(!spec.active&&spec.group!=='Factions'?' The clock remains dormant until activated.':''),'Confirm'))return;const fingerprint=JSON.stringify(shift);if(!retry||retry.fingerprint!==fingerprint)retry={fingerprint,id:crypto.randomUUID()};check(await db.rpc('manual_tracker_shift',{p_campaign:cid(),p_id:retry.id,p_key:spec.key,p_delta:shift.delta,p_reference:shift.reference,p_reason:shift.reason}));retry=null;refreshStrategyTrackers();refreshExecutionViews();d.close()}));
-
 
 }
 async function strategyTrackers(){
@@ -394,7 +398,7 @@ async function strategyTrackers(){
   const personal=spec.group==='Personal quests',pausable=spec.group==='Campaign clocks'||(personal&&spec.ready);
   clockActivationSwitch(actions,cfg.title,async()=>personal?!!spec.active:pausable?!!spec.active:true,on=>personal&&!spec.strategic?changePersonalActivation(spec,on):changeCampaignActivation(spec,on),!pausable);
   publicationSwitch(actions,'Publish '+cfg.title,async()=>!!cfg.published,async on=>{const current=trackerConfig(spec,await get('gm_records',trackerConfigKey(spec.key)));if(!await publicationConfirm(on?'Publish clock?':'Unpublish clock?',on?(personal?'Publish this clock to '+spec.audienceName+' only, and automatically share confirmed consequences?':'Publish this clock and automatically share consequences marked for publication when reached?'):'Remove this clock and its consequences from player view?',on?'Publish':'Unpublish'))return;await saveTrackerConfig(spec,{...current,published:on})},personal&&!spec.ready);
-  if(personal&&!spec.ready)card.append(E('p','Private publishing pending database setup.'));actions.append(iconButton('Edit '+cfg.title,'edit',()=>editTracker(spec)),trackerNotesButton(spec,cfg.title));grid.append(card)
+  if(personal&&!spec.ready)card.append(E('p','Private publishing pending database setup.'));actions.append(iconButton('Edit '+cfg.title,'edit',()=>editTracker(spec)),iconButton('Record shift for '+cfg.title,'plus',()=>recordTrackerShift(spec)),trackerNotesButton(spec,cfg.title));grid.append(card)
 
  }if(!grid.childElementCount)grid.append(E('p',empty))}
  function draw(){drawCards(grid,trackerGroups(specs.filter(x=>x.group!=='Factions'),group.value,search.value,publication.value),'No matching clocks.');drawCards(factionGrid,trackerGroups(specs,'Factions',factionSearch.value,factionPublication.value),'No matching factions.')}
